@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Antique Finder</title>
+  <meta name="description" content="Search a sample catalogue of antiques and see where each piece sits on the map.">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap">
+      <p class="eyebrow">Sample catalogue</p>
+      <h1>Antique Finder</h1>
+      <p class="lede">Search the pieces below, then see exactly where each one is on the map.</p>
+    </div>
+  </header>
+
+  <main class="wrap layout">
+    <section class="panel panel--results" aria-labelledby="results-heading">
+      <h2 id="results-heading" class="panel-title">Catalogue</h2>
+
+      <div class="controls">
+        <label class="sr-only" for="search">Search antiques</label>
+        <input id="search" class="input" type="search" placeholder="Search name, era or place" autocomplete="off">
+
+        <label class="sr-only" for="category">Filter by category</label>
+        <select id="category" class="select"></select>
+      </div>
+
+      <p id="count" class="count" role="status" aria-live="polite"></p>
+
+      <ul id="results" class="results"></ul>
+
+      <p id="empty" class="empty" hidden>Nothing matches that search. Try a broader word.</p>
+    </section>
+
+    <section class="panel panel--map" aria-labelledby="map-heading">
+      <h2 id="map-heading" class="panel-title">Location</h2>
+      <div id="map" class="map"></div>
+      <p class="hint">Click a piece, or its pin, to zoom to where it is.</p>
+    </section>
+  </main>
+
+  <footer class="wrap footer">
+    <p>The eleven pieces, their prices and their locations are invented for this demo. Edit <code>data.js</code> to put your own catalogue in.</p>
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
