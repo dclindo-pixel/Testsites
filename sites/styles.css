@@ -752,6 +752,83 @@ textarea.input {
   border: 0;
 }
 
+/* ---------- AI estimates ---------- */
+
+.mine-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  margin-top: .6rem;
+}
+
+.estimate-panel {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+}
+
+.estimate-out {
+  margin-top: .2rem;
+}
+
+.estimate-card {
+  margin-top: .7rem;
+  padding: .8rem .9rem;
+  background: #fff;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+}
+
+.estimate-range {
+  margin: 0;
+  font-family: Georgia, serif;
+  font-size: 1.14rem;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.estimate-meta {
+  margin: .25rem 0 0;
+  font-size: .72rem;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.estimate-summary {
+  margin: .45rem 0 0;
+  font-size: .88rem;
+  color: var(--ink-soft);
+}
+
+.estimate-factors {
+  margin: .5rem 0 0;
+  padding-left: 1.1rem;
+  font-size: .84rem;
+  color: var(--ink-soft);
+}
+
+.estimate-factors li {
+  margin-top: .15rem;
+}
+
+.estimate-links {
+  margin: .55rem 0 0;
+  font-size: .82rem;
+}
+
+.estimate-links a {
+  color: var(--accent);
+}
+
+.estimate-error {
+  margin: .5rem 0 0;
+  font-size: .82rem;
+  color: var(--danger);
+}
+
 /* ---------- responsive ---------- */
 
 @media (max-width: 1080px) {

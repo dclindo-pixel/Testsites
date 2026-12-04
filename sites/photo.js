@@ -3,6 +3,7 @@
 
   var antiques = Array.isArray(window.ANTIQUES) ? window.ANTIQUES : [];
   var escapeHtml = window.AntiqueFinder.escapeHtml;
+  var ai = window.AntiqueAI;
 
   var zone = document.getElementById("dropZone");
   var fileInput = document.getElementById("fileInput");
@@ -16,7 +17,12 @@
   var matchesEl = document.getElementById("photoMatches");
   var hintEl = document.getElementById("photoHint");
 
+  var estimateBtn = document.getElementById("photoEstimateBtn");
+  var estimateStatus = document.getElementById("photoEstimateStatus");
+  var estimateOut = document.getElementById("photoEstimateOut");
+
   var objectUrl = null;
+  var currentName = "";
 
   // ---------- reading the picture ----------
 
@@ -203,16 +209,70 @@
 
     if (objectUrl) window.URL.revokeObjectURL(objectUrl);
     objectUrl = window.URL.createObjectURL(file);
+    currentName = file.name || "";
 
     setError("");
     resultEl.hidden = false;
     chipsEl.textContent = "";
     factsEl.textContent = "";
+    estimateOut.hidden = true;
+    estimateOut.textContent = "";
+    estimateStatus.textContent = "";
+    estimateBtn.disabled = false;
+    estimateBtn.textContent = "Estimate value from this photo";
 
     preview.onload = function () {
       analyse(file, preview);
     };
     preview.src = objectUrl;
+  }
+
+  // ---------- AI estimate from the photo ----------
+
+  function thumbnail(image, maxEdge) {
+    var largest = Math.max(image.naturalWidth || image.width, image.naturalHeight || image.height);
+    var scale = Math.min(1, maxEdge / largest);
+
+    var canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round((image.naturalWidth || image.width) * scale));
+    canvas.height = Math.max(1, Math.round((image.naturalHeight || image.height) * scale));
+
+    var context = canvas.getContext("2d");
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.72);
+  }
+
+  function estimateFromPhoto() {
+    if (!preview.naturalWidth) return;
+
+    if (!ai.ready()) {
+      estimateStatus.textContent = "The pricing service is not connected yet. Set its address in config.js.";
+      estimateStatus.classList.add("feedback--warn");
+      return;
+    }
+
+    estimateStatus.classList.remove("feedback--warn");
+    estimateStatus.textContent = "Sending the photo for an estimate…";
+    estimateBtn.disabled = true;
+    estimateBtn.textContent = "Estimating…";
+    estimateOut.hidden = true;
+
+    ai.appraise({
+      mode: "photo",
+      name: queryInput.value.trim() || currentName,
+      image: thumbnail(preview, 900)
+    }).then(function (result) {
+      estimateOut.textContent = "";
+      estimateOut.appendChild(ai.estimateCard(result, { nameForLinks: result.identified || queryInput.value.trim() }));
+      estimateOut.hidden = false;
+      estimateStatus.textContent = "";
+    }).catch(function (error) {
+      estimateStatus.textContent = ai.friendly(error);
+      estimateStatus.classList.add("feedback--warn");
+    }).then(function () {
+      estimateBtn.disabled = false;
+      estimateBtn.textContent = "Estimate value from this photo";
+    });
   }
 
   // ---------- keyword search over the catalogue ----------
@@ -295,4 +355,5 @@
   });
 
   queryInput.addEventListener("input", runSearch);
+  estimateBtn.addEventListener("click", estimateFromPhoto);
 })();

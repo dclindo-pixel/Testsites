@@ -33,7 +33,7 @@
           <span>From a photo</span>
         </button>
       </div>
-      <p class="sidebar-note">Everything here runs in your browser. No account, no server, nothing uploaded.</p>
+      <p class="sidebar-note">Everything runs in your browser. A photo only leaves your device if you press the estimate button, which sends it to the pricing service.</p>
     </nav>
 
     <main class="content">
@@ -87,6 +87,8 @@
             </form>
 
             <p id="addFeedback" class="feedback" role="status" aria-live="polite"></p>
+
+            <p class="hint">Each piece gets an <strong>Estimate value</strong> button — a rough AI ballpark from general knowledge, not a professional valuation.</p>
           </section>
 
           <section class="panel">
@@ -108,9 +110,9 @@
             <h2 class="panel-title">Photo</h2>
 
             <p class="caveat">
-              A page like this one has no recognition service behind it, so it cannot name an antique from a
-              photo by itself. What it does instead: reads the picture's size and colour palette in your
-              browser, then searches the catalogue with words you choose.
+              The size and colour palette below are read in your browser. The photo is only sent to the AI
+              pricing service if you press <strong>Estimate value from this photo</strong> — it then guesses
+              what the piece is and what it might fetch. It cannot be certain, and it never sees your list.
             </p>
 
             <div id="dropZone" class="dropzone" tabindex="0" role="button" aria-label="Choose a photo or drop one here">
@@ -126,6 +128,12 @@
               <dl id="photoFacts" class="facts"></dl>
               <div id="palette" class="palette"></div>
               <div id="photoChips" class="chips"></div>
+
+              <div class="estimate-panel">
+                <button class="btn btn--primary" id="photoEstimateBtn" type="button">Estimate value from this photo</button>
+                <p id="photoEstimateStatus" class="feedback" role="status" aria-live="polite"></p>
+                <div id="photoEstimateOut" class="estimate-out" hidden></div>
+              </div>
             </div>
           </section>
 
@@ -164,6 +172,8 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="data.js"></script>
+  <script src="config.js"></script>
+  <script src="ai.js"></script>
   <script src="app.js"></script>
   <script src="mylist.js"></script>
   <script src="photo.js"></script>

@@ -2,6 +2,7 @@
   "use strict";
 
   var STORAGE_KEY = "antique-finder.list.v1";
+  var ai = window.AntiqueAI;
 
   var form = document.getElementById("addForm");
   var nameInput = document.getElementById("itemName");
@@ -22,6 +23,8 @@
   }
 
   var items = load();
+  var busyId = null;
+  var errors = {};
 
   function load() {
     if (!storageWorks) return [];
@@ -57,12 +60,15 @@
     return "Added " + date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
   }
 
-  function paginateLabel() {
-    var count = items.length;
-    countEl.textContent = String(count);
-    tabCountEl.textContent = String(count);
-    emptyEl.hidden = count > 0;
-    clearBtn.hidden = count === 0;
+  function counts() {
+    countEl.textContent = String(items.length);
+    tabCountEl.textContent = String(items.length);
+    emptyEl.hidden = items.length > 0;
+    clearBtn.hidden = items.length === 0;
+  }
+
+  function findItem(id) {
+    return items.filter(function (entry) { return entry.id === id; })[0];
   }
 
   function render() {
@@ -92,19 +98,78 @@
       meta.textContent = formatDate(entry.added);
       body.appendChild(meta);
 
-      var remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "remove";
-      remove.dataset.id = entry.id;
-      remove.textContent = "Remove";
-      remove.setAttribute("aria-label", "Remove " + entry.name + " from the list");
+      var actions = document.createElement("div");
+      actions.className = "mine-actions";
+
+      var estimateBtn = document.createElement("button");
+      estimateBtn.type = "button";
+      estimateBtn.className = "locate";
+      estimateBtn.dataset.action = "estimate";
+      estimateBtn.dataset.id = entry.id;
+      if (busyId === entry.id) {
+        estimateBtn.textContent = "Estimating…";
+        estimateBtn.disabled = true;
+      } else {
+        estimateBtn.textContent = entry.estimate ? "Re-estimate" : "Estimate value";
+      }
+
+      var removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "remove";
+      removeBtn.dataset.action = "remove";
+      removeBtn.dataset.id = entry.id;
+      removeBtn.textContent = "Remove";
+      removeBtn.setAttribute("aria-label", "Remove " + entry.name + " from the list");
+
+      actions.appendChild(estimateBtn);
+      actions.appendChild(removeBtn);
+      body.appendChild(actions);
+
+      if (entry.estimate) {
+        body.appendChild(ai.estimateCard(entry.estimate, { nameForLinks: entry.name }));
+      }
+
+      if (errors[entry.id]) {
+        var problem = document.createElement("p");
+        problem.className = "estimate-error";
+        problem.textContent = errors[entry.id];
+        body.appendChild(problem);
+      }
 
       row.appendChild(body);
-      row.appendChild(remove);
       listEl.appendChild(row);
     });
 
-    paginateLabel();
+    counts();
+  }
+
+  function estimate(entry) {
+    if (busyId) return;
+    if (!ai.ready()) {
+      errors[entry.id] = "The pricing service is not connected yet. Set its address in config.js.";
+      render();
+      return;
+    }
+
+    busyId = entry.id;
+    delete errors[entry.id];
+    render();
+
+    ai.appraise({
+      mode: "text",
+      name: entry.name,
+      note: entry.note || ""
+    }).then(function (result) {
+      entry.estimate = result;
+      busyId = null;
+      persist();
+      render();
+      setFeedback("Estimated “" + entry.name + "”.");
+    }).catch(function (error) {
+      busyId = null;
+      errors[entry.id] = ai.friendly(error);
+      render();
+    });
   }
 
   form.addEventListener("submit", function (event) {
@@ -129,13 +194,14 @@
       return;
     }
 
-    items.unshift({
+    var entry = {
       id: String(Date.now()) + "-" + Math.random().toString(36).slice(2, 7),
       name: name,
       note: note,
       added: new Date().toISOString()
-    });
+    };
 
+    items.unshift(entry);
     persist();
     render();
 
@@ -145,17 +211,25 @@
   });
 
   listEl.addEventListener("click", function (event) {
-    var button = event.target.closest(".remove");
+    var button = event.target.closest("[data-action]");
     if (!button) return;
 
     var id = button.dataset.id;
-    var entry = items.filter(function (candidate) { return candidate.id === id; })[0];
+    var entry = findItem(id);
+    if (!entry) return;
 
-    items = items.filter(function (candidate) { return candidate.id !== id; });
-    persist();
-    render();
+    if (button.dataset.action === "estimate") {
+      estimate(entry);
+      return;
+    }
 
-    setFeedback(entry ? "Removed “" + entry.name + "”." : "Removed.", false);
+    if (button.dataset.action === "remove") {
+      items = items.filter(function (candidate) { return candidate.id !== id; });
+      delete errors[id];
+      persist();
+      render();
+      setFeedback("Removed “" + entry.name + "”.");
+    }
   });
 
   clearBtn.addEventListener("click", function () {
@@ -164,9 +238,10 @@
     if (!sure) return;
 
     items = [];
+    errors = {};
     persist();
     render();
-    setFeedback("Your list is empty again.", false);
+    setFeedback("Your list is empty again.");
   });
 
   if (!storageWorks) {
