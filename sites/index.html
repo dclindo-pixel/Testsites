@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Antique Finder</title>
-  <meta name="description" content="Search a sample catalogue of antiques and see where each piece sits on the map.">
+  <meta name="description" content="Search a catalogue of antiques, keep your own list, and start from a photo.">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -13,42 +13,159 @@
     <div class="wrap">
       <p class="eyebrow">Sample catalogue</p>
       <h1>Antique Finder</h1>
-      <p class="lede">Search the pieces below, then see exactly where each one is on the map.</p>
+      <p class="lede">Search the catalogue and locate each piece, keep a list of your own finds, or start from a photo.</p>
     </div>
   </header>
 
-  <main class="wrap layout">
-    <section class="panel panel--results" aria-labelledby="results-heading">
-      <h2 id="results-heading" class="panel-title">Catalogue</h2>
-
-      <div class="controls">
-        <label class="sr-only" for="search">Search antiques</label>
-        <input id="search" class="input" type="search" placeholder="Search name, era or place" autocomplete="off">
-
-        <label class="sr-only" for="category">Filter by category</label>
-        <select id="category" class="select"></select>
+  <div class="wrap shell">
+    <nav class="sidebar" aria-label="Sections">
+      <p class="sidebar-title">Sections</p>
+      <div class="tabs">
+        <button class="tab is-active" id="tab-catalogue" type="button" aria-current="true" aria-controls="view-catalogue">
+          <span>Catalogue</span>
+          <span class="tab-count" id="tabCountCatalogue">0</span>
+        </button>
+        <button class="tab" id="tab-add" type="button" aria-controls="view-add">
+          <span>Add a piece</span>
+          <span class="tab-count" id="tabCountMine">0</span>
+        </button>
+        <button class="tab" id="tab-photo" type="button" aria-controls="view-photo">
+          <span>From a photo</span>
+        </button>
       </div>
+      <p class="sidebar-note">Everything here runs in your browser. No account, no server, nothing uploaded.</p>
+    </nav>
 
-      <p id="count" class="count" role="status" aria-live="polite"></p>
+    <main class="content">
+      <!-- CATALOGUE -->
+      <section class="view" id="view-catalogue" aria-labelledby="tab-catalogue">
+        <div class="view-grid">
+          <section class="panel" aria-labelledby="results-heading">
+            <h2 id="results-heading" class="panel-title">Catalogue</h2>
 
-      <ul id="results" class="results"></ul>
+            <div class="controls">
+              <label class="sr-only" for="search">Search antiques</label>
+              <input id="search" class="input" type="search" placeholder="Search name, era or place" autocomplete="off">
 
-      <p id="empty" class="empty" hidden>Nothing matches that search. Try a broader word.</p>
-    </section>
+              <label class="sr-only" for="category">Filter by category</label>
+              <select id="category" class="select"></select>
+            </div>
 
-    <section class="panel panel--map" aria-labelledby="map-heading">
-      <h2 id="map-heading" class="panel-title">Location</h2>
-      <div id="map" class="map"></div>
-      <p class="hint">Click a piece, or its pin, to zoom to where it is.</p>
-    </section>
-  </main>
+            <p id="count" class="count" role="status" aria-live="polite"></p>
+
+            <ul id="results" class="results"></ul>
+
+            <p id="empty" class="empty" hidden>Nothing matches that search. Try a broader word.</p>
+          </section>
+
+          <section class="panel panel--map" aria-labelledby="map-heading">
+            <h2 id="map-heading" class="panel-title">Location</h2>
+            <div id="map" class="map"></div>
+            <p class="hint">Click a piece, or its pin, to zoom to where it is.</p>
+          </section>
+        </div>
+      </section>
+
+      <!-- ADD A PIECE -->
+      <section class="view" id="view-add" aria-labelledby="tab-add" hidden>
+        <div class="view-grid view-grid--even">
+          <section class="panel">
+            <h2 class="panel-title">Add a piece</h2>
+
+            <form id="addForm" novalidate>
+              <div class="field">
+                <label class="field-label" for="itemName">Name of the antique</label>
+                <input id="itemName" class="input" type="text" maxlength="120" placeholder="e.g. Oak coaching clock" required>
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="itemNote">Notes <span class="optional">optional</span></label>
+                <textarea id="itemNote" class="input" rows="3" maxlength="300" placeholder="Where you saw it, asking price, condition…"></textarea>
+              </div>
+
+              <button class="btn btn--primary" type="submit">Add to my list</button>
+            </form>
+
+            <p id="addFeedback" class="feedback" role="status" aria-live="polite"></p>
+          </section>
+
+          <section class="panel">
+            <h2 class="panel-title">My list <span class="panel-count" id="mineCount">0</span></h2>
+
+            <ul id="mineList" class="mine-list"></ul>
+
+            <p id="mineEmpty" class="empty-quiet">Your list is empty. Add a piece on the left and it will appear here.</p>
+
+            <button id="clearMine" class="btn btn--quiet" type="button" hidden>Clear the list</button>
+          </section>
+        </div>
+      </section>
+
+      <!-- FROM A PHOTO -->
+      <section class="view" id="view-photo" aria-labelledby="tab-photo" hidden>
+        <div class="view-grid view-grid--even">
+          <section class="panel">
+            <h2 class="panel-title">Photo</h2>
+
+            <p class="caveat">
+              A page like this one has no recognition service behind it, so it cannot name an antique from a
+              photo by itself. What it does instead: reads the picture's size and colour palette in your
+              browser, then searches the catalogue with words you choose.
+            </p>
+
+            <div id="dropZone" class="dropzone" tabindex="0" role="button" aria-label="Choose a photo or drop one here">
+              <p class="dropzone-title">Drop a photo here</p>
+              <p class="dropzone-hint">or click to choose one &middot; JPG, PNG or WebP &middot; stays on your device</p>
+              <input id="fileInput" type="file" accept="image/*" hidden>
+            </div>
+
+            <p id="photoError" class="feedback feedback--warn" role="status" aria-live="polite"></p>
+
+            <div id="photoResult" class="photo-result" hidden>
+              <img id="photoPreview" class="photo-preview" alt="The photo you selected">
+              <dl id="photoFacts" class="facts"></dl>
+              <div id="palette" class="palette"></div>
+              <div id="photoChips" class="chips"></div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <h2 class="panel-title">Search the catalogue</h2>
+
+            <div class="field">
+              <label class="field-label" for="photoQuery">Words to search for</label>
+              <input id="photoQuery" class="input" type="search" placeholder="e.g. blue and white porcelain" autocomplete="off">
+            </div>
+
+            <p id="photoHint" class="hint">Type a word to search the catalogue, or pick a colour from your photo.</p>
+
+            <div id="photoMatches" class="mini-results"></div>
+
+            <div class="external">
+              <p class="field-label">Real visual search</p>
+              <p class="hint">
+                To actually identify an object from a picture you need a service that does image matching.
+                Upload the same file at
+                <a href="https://lens.google.com/" target="_blank" rel="noopener noreferrer">Google Lens</a>
+                or
+                <a href="https://tineye.com/" target="_blank" rel="noopener noreferrer">TinEye</a>
+                and paste what you learn into the box above.
+              </p>
+            </div>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>
 
   <footer class="wrap footer">
-    <p>The eleven pieces, their prices and their locations are invented for this demo. Edit <code>data.js</code> to put your own catalogue in.</p>
+    <p>The eleven catalogue pieces, their prices and locations are invented for this demo. Your own list is saved in this browser only. Edit <code>data.js</code> to put a real catalogue in.</p>
   </footer>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="data.js"></script>
   <script src="app.js"></script>
+  <script src="mylist.js"></script>
+  <script src="photo.js"></script>
 </body>
 </html>

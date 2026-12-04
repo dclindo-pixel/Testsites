@@ -184,6 +184,60 @@
   searchInput.addEventListener("input", render);
   categorySelect.addEventListener("change", render);
 
+  // ---------- sidebar sections ----------
+
+  var TAB_VIEWS = {
+    catalogue: "view-catalogue",
+    add: "view-add",
+    photo: "view-photo"
+  };
+
+  function showTab(name) {
+    Object.keys(TAB_VIEWS).forEach(function (key) {
+      var active = key === name;
+      var view = document.getElementById(TAB_VIEWS[key]);
+      var tab = document.getElementById("tab-" + key);
+
+      if (view) view.hidden = !active;
+
+      if (tab) {
+        tab.classList.toggle("is-active", active);
+        if (active) {
+          tab.setAttribute("aria-current", "true");
+        } else {
+          tab.removeAttribute("aria-current");
+        }
+      }
+    });
+
+    if (name === "catalogue") {
+      window.requestAnimationFrame(function () {
+        map.invalidateSize();
+        lastFrame = "";
+        frameMap(currentMatches());
+      });
+    }
+  }
+
+  Object.keys(TAB_VIEWS).forEach(function (key) {
+    var tab = document.getElementById("tab-" + key);
+    if (tab) tab.addEventListener("click", function () { showTab(key); });
+  });
+
+  var catalogueCount = document.getElementById("tabCountCatalogue");
+  if (catalogueCount) catalogueCount.textContent = String(antiques.length);
+
+  window.AntiqueFinder = {
+    showTab: showTab,
+    escapeHtml: escapeHtml,
+    focusItem: function (id) {
+      showTab("catalogue");
+      window.requestAnimationFrame(function () {
+        setActive(id, { scrollCard: true });
+      });
+    }
+  };
+
   render();
 
   window.addEventListener("load", function () {
