@@ -1,2 +1,3 @@
-# local dev cache
+node_modules/
+dist/
 .wrangler/

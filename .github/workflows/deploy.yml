@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build:
-    name: Encrypt and package
+    name: Encrypt with pagecrypt and package
     runs-on: ubuntu-latest
     steps:
       - name: Check out
@@ -26,8 +26,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20"
+          cache: npm
 
-      - name: Encrypt the site
+      - name: Install pagecrypt
+        run: npm ci
+
+      - name: Encrypt the site with pagecrypt
         env:
           SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
         run: |
@@ -35,7 +39,7 @@ jobs:
             echo "::error::No SITE_PASSWORD secret. Add it under Settings -> Secrets and variables -> Actions, then re-run."
             exit 1
           fi
-          node tools/encrypt-site.js dist
+          npm run build
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

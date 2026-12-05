@@ -1,0 +1,13 @@
+{
+  "name": "antique-finder",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Static antique lookup site with a password-encrypted build.",
+  "scripts": {
+    "build": "node tools/encrypt-site.js dist"
+  },
+  "devDependencies": {
+    "pagecrypt": "7.1.0"
+  }
+}
