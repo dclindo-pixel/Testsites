@@ -1,8 +1,17 @@
 // Local stand-in for the model API, so the worker's parsing and error handling
 // can be exercised without a real key. Not part of the deployed site.
-const http = require("http");
+import http from "node:http";
 
 const server = http.createServer(function (req, res) {
+  console.log("stub request " + req.method + " " + req.url);
+
+  // STUB_429=1 mimics a free tier that has run out of quota.
+  if (process.env.STUB_429) {
+    res.writeHead(429, { "content-type": "application/json" });
+    res.end(JSON.stringify({ error: { message: "quota exceeded" } }));
+    return;
+  }
+
   if (req.method !== "POST") {
     res.writeHead(405, { "content-type": "application/json" });
     res.end(JSON.stringify({ error: "method_not_allowed" }));
@@ -26,13 +35,24 @@ const server = http.createServer(function (req, res) {
     });
 
     const answer = {
-      identified: hasImage ? "Visible in the photo: a writing slope" : "Described piece",
+      identified: hasImage ? "Victorian writing slope" : "Described piece",
       low: 140,
       high: 380,
+      sellLow: 90,
+      sellHigh: 240,
       confidence: "medium",
       summary: "Stub reply. image=" + String(hasImage) + " model=" + String(payload.model || "none"),
-      factors: ["stub factor one", "stub factor two"]
+      factors: ["stub factor one", "stub factor two"],
+      keywords: ["writing slope", "walnut", "victorian"]
     };
+
+    // STUB_NO_SELL=1 exercises the worker's fallback for a model that only
+    // answers with the buy range.
+    if (process.env.STUB_NO_SELL) {
+      delete answer.sellLow;
+      delete answer.sellHigh;
+      delete answer.keywords;
+    }
 
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({
@@ -41,6 +61,8 @@ const server = http.createServer(function (req, res) {
   });
 });
 
-server.listen(8790, "127.0.0.1", function () {
-  console.log("stub model API on http://127.0.0.1:8790");
+const port = Number(process.env.STUB_PORT || 8790);
+
+server.listen(port, "127.0.0.1", function () {
+  console.log("stub model API on http://127.0.0.1:" + port);
 });

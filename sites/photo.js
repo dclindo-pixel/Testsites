@@ -219,7 +219,7 @@
     estimateOut.textContent = "";
     estimateStatus.textContent = "";
     estimateBtn.disabled = false;
-    estimateBtn.textContent = "Estimate value from this photo";
+    estimateBtn.textContent = "Identify and price this photo";
 
     preview.onload = function () {
       analyse(file, preview);
@@ -259,19 +259,31 @@
 
     ai.appraise({
       mode: "photo",
-      name: queryInput.value.trim() || currentName,
+      name: queryInput.value.trim(),
       image: thumbnail(preview, 900)
     }).then(function (result) {
       estimateOut.textContent = "";
-      estimateOut.appendChild(ai.estimateCard(result, { nameForLinks: result.identified || queryInput.value.trim() }));
+      estimateOut.appendChild(ai.estimateCard(result, {
+        nameForLinks: result.identified || queryInput.value.trim()
+      }));
       estimateOut.hidden = false;
       estimateStatus.textContent = "";
+
+      // Carry the name the model settled on into the catalogue search below,
+      // so the photo leads somewhere you can actually look the piece up.
+      var guess = (result.identified || "").trim();
+      if (guess) {
+        queryInput.value = guess;
+        runSearch();
+      }
+
+      if (result.keywords && result.keywords.length) renderChips(result.keywords);
     }).catch(function (error) {
       estimateStatus.textContent = ai.friendly(error);
       estimateStatus.classList.add("feedback--warn");
     }).then(function () {
       estimateBtn.disabled = false;
-      estimateBtn.textContent = "Estimate value from this photo";
+      estimateBtn.textContent = "Identify and price this photo";
     });
   }
 

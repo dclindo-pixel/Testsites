@@ -33,7 +33,7 @@
           <span>From a photo</span>
         </button>
       </div>
-      <p class="sidebar-note">Everything runs in your browser. A photo only leaves your device if you press the estimate button, which sends it to the pricing service.</p>
+      <p class="sidebar-note">Everything runs in your browser. Words or a photo only leave your device when you ask for a price, which sends them to the pricing service.</p>
     </nav>
 
     <main class="content">
@@ -45,11 +45,18 @@
 
             <div class="controls">
               <label class="sr-only" for="search">Search antiques</label>
-              <input id="search" class="input" type="search" placeholder="Search name, era or place" autocomplete="off">
+              <input id="search" class="input" type="search" placeholder="Search the catalogue, or type any piece" autocomplete="off">
 
               <label class="sr-only" for="category">Filter by category</label>
               <select id="category" class="select"></select>
             </div>
+
+            <div class="price-check">
+              <button id="priceCheckBtn" class="btn btn--primary" type="button">What is it worth?</button>
+              <p class="price-check-hint">Prices anything you type, catalogue piece or not.</p>
+            </div>
+            <p id="priceCheckStatus" class="feedback" role="status" aria-live="polite"></p>
+            <div id="priceCheckOut" class="estimate-out" hidden></div>
 
             <p id="count" class="count" role="status" aria-live="polite"></p>
 
@@ -111,8 +118,9 @@
 
             <p class="caveat">
               The size and colour palette below are read in your browser. The photo is only sent to the AI
-              pricing service if you press <strong>Estimate value from this photo</strong> — it then guesses
-              what the piece is and what it might fetch. It cannot be certain, and it never sees your list.
+              pricing service if you press <strong>Identify and price this photo</strong> — it then names the
+              piece, says what it costs to buy and what you could sell it for. It cannot be certain, and it
+              never sees your list.
             </p>
 
             <div id="dropZone" class="dropzone" tabindex="0" role="button" aria-label="Choose a photo or drop one here">
@@ -130,7 +138,7 @@
               <div id="photoChips" class="chips"></div>
 
               <div class="estimate-panel">
-                <button class="btn btn--primary" id="photoEstimateBtn" type="button">Estimate value from this photo</button>
+                <button class="btn btn--primary" id="photoEstimateBtn" type="button">Identify and price this photo</button>
                 <p id="photoEstimateStatus" class="feedback" role="status" aria-live="polite"></p>
                 <div id="photoEstimateOut" class="estimate-out" hidden></div>
               </div>
@@ -150,14 +158,14 @@
             <div id="photoMatches" class="mini-results"></div>
 
             <div class="external">
-              <p class="field-label">Real visual search</p>
+              <p class="field-label">Second opinion</p>
               <p class="hint">
-                To actually identify an object from a picture you need a service that does image matching.
-                Upload the same file at
+                The pricing service names the piece from the photo itself. For an independent check of the
+                same picture, try
                 <a href="https://lens.google.com/" target="_blank" rel="noopener noreferrer">Google Lens</a>
                 or
                 <a href="https://tineye.com/" target="_blank" rel="noopener noreferrer">TinEye</a>
-                and paste what you learn into the box above.
+                and search the words you get back in the box above.
               </p>
             </div>
           </section>

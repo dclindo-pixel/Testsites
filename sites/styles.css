@@ -312,6 +312,20 @@ textarea.input {
 
 /* ---------- catalogue ---------- */
 
+.price-check {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .35rem .7rem;
+  margin-top: .7rem;
+}
+
+.price-check-hint {
+  margin: 0;
+  font-size: .78rem;
+  color: var(--muted);
+}
+
 .count {
   margin: .85rem 0 .55rem;
   font-size: .74rem;
@@ -780,6 +794,19 @@ textarea.input {
   border-radius: 10px;
 }
 
+.estimate-label {
+  margin: .85rem 0 .1rem;
+  font-size: .68rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.estimate-label:first-child {
+  margin-top: 0;
+}
+
 .estimate-range {
   margin: 0;
   font-family: Georgia, serif;
@@ -787,6 +814,25 @@ textarea.input {
   font-weight: 600;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
+}
+
+.estimate-sell {
+  display: block;
+  margin: .6rem 0 0;
+  font-size: .92rem;
+  color: var(--ink-soft);
+}
+
+.estimate-sell strong {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.estimate-sell-note {
+  display: block;
+  margin-top: .15rem;
+  font-size: .74rem;
+  color: var(--muted);
 }
 
 .estimate-meta {

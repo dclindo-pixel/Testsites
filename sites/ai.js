@@ -28,10 +28,13 @@
   function friendly(error) {
     var code = error && error.code;
     if (code === "not_configured") {
-      return "Pricing is not switched on yet — the service needs its model key.";
+      // The worker says exactly which setting is missing; show that rather than
+      // a generic line, so a missing key is obvious from the page itself.
+      return (error && error.message) ||
+        "Pricing is not switched on yet — the service needs its free model key.";
     }
     if (code === "rate_limited") {
-      return "Too many estimates just now. Wait a few minutes and try again.";
+      return "The free model allowance is used up for the moment. Wait a minute and try again.";
     }
     if (code === "image_too_large") {
       return "That photo is too big to send. Try one under about 1.5 MB.";
@@ -76,15 +79,48 @@
       "&LH_Sold=1&LH_Complete=1";
   }
 
+  function sellValues(estimate) {
+    return {
+      low: typeof estimate.sellLow === "number" ? estimate.sellLow : estimate.low,
+      high: typeof estimate.sellHigh === "number" ? estimate.sellHigh : estimate.high
+    };
+  }
+
   function estimateCard(estimate, options) {
     var settings = options || {};
     var card = document.createElement("div");
     card.className = "estimate-card";
 
+    var buyLabel = document.createElement("p");
+    buyLabel.className = "estimate-label";
+    buyLabel.textContent = "Costs about";
+    card.appendChild(buyLabel);
+
     var range = document.createElement("p");
     range.className = "estimate-range";
     range.textContent = money(estimate.low) + " – " + money(estimate.high);
     card.appendChild(range);
+
+    var sell = sellValues(estimate);
+    if (typeof sell.low === "number" && typeof sell.high === "number") {
+      var sellLine = document.createElement("p");
+      sellLine.className = "estimate-sell";
+
+      var sellLead = document.createElement("span");
+      sellLead.textContent = "You could sell it for ";
+      sellLine.appendChild(sellLead);
+
+      var sellAmount = document.createElement("strong");
+      sellAmount.textContent = money(sell.low) + " – " + money(sell.high);
+      sellLine.appendChild(sellAmount);
+
+      var sellNote = document.createElement("span");
+      sellNote.className = "estimate-sell-note";
+      sellNote.textContent = "low end: quick sale to a dealer · high end: patient sale to a collector";
+      sellLine.appendChild(sellNote);
+
+      card.appendChild(sellLine);
+    }
 
     var meta = document.createElement("p");
     meta.className = "estimate-meta";

@@ -184,6 +184,65 @@
   searchInput.addEventListener("input", render);
   categorySelect.addEventListener("change", render);
 
+  // ---------- price check for anything typed ----------
+
+  var ai = window.AntiqueAI;
+  var priceBtn = document.getElementById("priceCheckBtn");
+  var priceStatus = document.getElementById("priceCheckStatus");
+  var priceOut = document.getElementById("priceCheckOut");
+
+  function priceTerm() {
+    var typed = searchInput.value.trim();
+    if (typed) return typed;
+    if (categorySelect.value !== "all") return categorySelect.value;
+    return "";
+  }
+
+  function setPriceStatus(message, warn) {
+    priceStatus.textContent = message || "";
+    priceStatus.classList.toggle("feedback--warn", Boolean(warn));
+  }
+
+  function checkPrice() {
+    var term = priceTerm();
+
+    if (!term) {
+      setPriceStatus("Type what the piece is, then ask for a price.", true);
+      searchInput.focus();
+      return;
+    }
+
+    if (!ai || !ai.ready()) {
+      setPriceStatus("The pricing service is not connected yet. Set its address in config.js.", true);
+      return;
+    }
+
+    priceBtn.disabled = true;
+    priceOut.hidden = true;
+    setPriceStatus("Looking up “" + term + "”…", false);
+
+    ai.appraise({ mode: "text", name: term }).then(function (estimate) {
+      priceOut.textContent = "";
+      priceOut.appendChild(ai.estimateCard(estimate, {
+        nameForLinks: estimate.identified || term
+      }));
+      priceOut.hidden = false;
+      setPriceStatus("", false);
+    }).catch(function (error) {
+      setPriceStatus(ai.friendly(error), true);
+    }).then(function () {
+      priceBtn.disabled = false;
+    });
+  }
+
+  priceBtn.addEventListener("click", checkPrice);
+
+  searchInput.addEventListener("keydown", function (event) {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    checkPrice();
+  });
+
   // ---------- sidebar sections ----------
 
   var TAB_VIEWS = {
