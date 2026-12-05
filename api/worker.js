@@ -167,6 +167,37 @@ function buildPrompt(env, input) {
   return lines.join("\n");
 }
 
+function modelRequest(env, mode, userContent) {
+  return {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: "Bearer " + apiKey(env)
+    },
+    body: JSON.stringify({
+      model: modelFor(env, mode),
+      temperature: 0.2,
+      messages: [
+        { role: "system", content: SYSTEM_RULES },
+        { role: "user", content: userContent }
+      ]
+    })
+  };
+}
+
+async function callModel(env, mode, userContent) {
+  const url = baseUrl(env) + "/chat/completions";
+  let response = await fetch(url, modelRequest(env, mode, userContent));
+
+  // Free tiers answer 5xx under load ("high demand"); one quiet retry usually clears it.
+  if (response.status >= 500) {
+    await new Promise(function (resolve) { setTimeout(resolve, 600); });
+    response = await fetch(url, modelRequest(env, mode, userContent));
+  }
+
+  return { response: response, raw: await response.text() };
+}
+
 function extractJson(text) {
   if (!text) return null;
   const cleaned = String(text).trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
@@ -359,23 +390,9 @@ export default {
         ]
       : prompt;
 
-    const upstream = await fetch(baseUrl(env) + "/chat/completions", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: "Bearer " + apiKey(env)
-      },
-      body: JSON.stringify({
-        model: modelFor(env, mode),
-        temperature: 0.2,
-        messages: [
-          { role: "system", content: SYSTEM_RULES },
-          { role: "user", content: userContent }
-        ]
-      })
-    });
-
-    const raw = await upstream.text();
+    const result = await callModel(env, mode, userContent);
+    const upstream = result.response;
+    const raw = result.raw;
 
     if (!upstream.ok) {
       // Free tiers answer 429 when their daily or per-minute quota runs out, so
@@ -388,6 +405,18 @@ export default {
             message: "The free model quota is used up for now. Wait a minute and try again."
           },
           429,
+          allow
+        );
+      }
+
+      if (upstream.status >= 500) {
+        return jsonResponse(
+          {
+            error: "model_busy",
+            status: upstream.status,
+            message: "The free model is busy right now. Try again in a moment."
+          },
+          502,
           allow
         );
       }

@@ -33,6 +33,9 @@
       return (error && error.message) ||
         "Pricing is not switched on yet — the service needs its free model key.";
     }
+    if (code === "model_busy") {
+      return "The free model is busy right now. Try again in a moment.";
+    }
     if (code === "rate_limited") {
       return "The free model allowance is used up for the moment. Wait a minute and try again.";
     }

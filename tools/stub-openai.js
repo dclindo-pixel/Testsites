@@ -2,8 +2,18 @@
 // can be exercised without a real key. Not part of the deployed site.
 import http from "node:http";
 
+let seen = 0;
+
 const server = http.createServer(function (req, res) {
+  seen += 1;
   console.log("stub request " + req.method + " " + req.url);
+
+  // STUB_503_FIRST=1 fails the first call the way a loaded free tier does.
+  if (process.env.STUB_503_FIRST && seen === 1) {
+    res.writeHead(503, { "content-type": "application/json" });
+    res.end(JSON.stringify({ error: { message: "This model is currently experiencing high demand." } }));
+    return;
+  }
 
   // STUB_429=1 mimics a free tier that has run out of quota.
   if (process.env.STUB_429) {
