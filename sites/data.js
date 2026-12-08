@@ -9,7 +9,7 @@ window.ANTIQUES = [
     place: "Portobello Road, London",
     lat: 51.5168,
     lng: -0.205,
-    price: "£280",
+    price: "$360",
     blurb:
       "Inlaid walnut slope with a velvet writing surface and a concealed letter compartment under the lid."
   },
@@ -21,7 +21,7 @@ window.ANTIQUES = [
     place: "Dresden, Germany",
     lat: 51.0504,
     lng: 13.7373,
-    price: "€1,450",
+    price: "$1,600",
     blurb:
       "Crossed-swords mark to the base; a shepherd seated on a rocaille base with lightly restored fingers."
   },
@@ -57,7 +57,7 @@ window.ANTIQUES = [
     place: "Delft, Netherlands",
     lat: 52.0116,
     lng: 4.3571,
-    price: "€640",
+    price: "$700",
     blurb:
       "Hand-painted harbour scene within a foliate border; a single hairline to the rim, otherwise sound."
   },
@@ -69,7 +69,7 @@ window.ANTIQUES = [
     place: "Saint-Germain-des-Prés, Paris",
     lat: 48.854,
     lng: 2.333,
-    price: "€2,300",
+    price: "$2,450",
     blurb:
       "Patinated spelter figure on a stepped marble plinth, signed to the heel of the base."
   },
@@ -81,7 +81,7 @@ window.ANTIQUES = [
     place: "Gion, Kyoto",
     lat: 35.0037,
     lng: 135.7788,
-    price: "¥84,000",
+    price: "$550",
     blurb:
       "Baluster form in underglaze blue, iron red and gilt, with panels of flowering plum."
   },
@@ -93,7 +93,7 @@ window.ANTIQUES = [
     place: "Bath, England",
     lat: 51.3811,
     lng: -2.359,
-    price: "£1,950",
+    price: "$2,500",
     blurb:
       "Oval body with bright-cut engraving, London assay marks, ivory finial replaced in boxwood."
   },
@@ -105,7 +105,7 @@ window.ANTIQUES = [
     place: "Montpellier, Cheltenham",
     lat: 51.895,
     lng: -2.081,
-    price: "£1,100",
+    price: "$1,400",
     blurb:
       "Pegged oak frame with a lifting seat and a linen-fold back panel; waxed, not refinished."
   },
@@ -117,7 +117,7 @@ window.ANTIQUES = [
     place: "Limoges, France",
     lat: 45.8336,
     lng: 1.2611,
-    price: "€980",
+    price: "$1,050",
     blurb:
       "Gilt-metal mounts around a painted enamel panel of a pastoral scene, hinge firm."
   },
@@ -129,7 +129,7 @@ window.ANTIQUES = [
     place: "Innere Stadt, Vienna",
     lat: 48.2082,
     lng: 16.3738,
-    price: "€1,300",
+    price: "$1,400",
     blurb:
       "Two-weight timepiece with a dead-beat escapement, walnut case and a replaced suspension spring."
   }

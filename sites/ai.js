@@ -2,7 +2,7 @@
   "use strict";
 
   var config = window.ANTIQUE_AI || {};
-  var currency = config.currency || "GBP";
+  var currency = config.currency || "USD";
 
   function endpoint() {
     return typeof config.endpoint === "string" ? config.endpoint.trim() : "";
@@ -15,7 +15,7 @@
   function money(value) {
     if (typeof value !== "number" || !isFinite(value)) return "—";
     try {
-      return new Intl.NumberFormat(undefined, {
+      return new Intl.NumberFormat("en-US", {
         style: "currency",
         currency: currency,
         maximumFractionDigits: 0
@@ -77,7 +77,7 @@
   }
 
   function soldPricesUrl(name) {
-    return "https://www.ebay.co.uk/sch/i.html?_nkw=" +
+    return "https://www.ebay.com/sch/i.html?_nkw=" +
       encodeURIComponent(name || "antique") +
       "&LH_Sold=1&LH_Complete=1";
   }

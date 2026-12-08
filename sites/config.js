@@ -4,5 +4,5 @@
 // Leave endpoint as "" to run the site with the AI estimate switched off.
 window.ANTIQUE_AI = {
   endpoint: "https://antique-finder-pricing-api-af4trw-preview.freebuff.site/appraise",
-  currency: "GBP"
+  currency: "USD"
 };

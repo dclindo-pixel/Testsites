@@ -15,7 +15,7 @@ const MAX_NOTE = 600;
 const MAX_IMAGE_CHARS = 2_000_000;
 
 const SYSTEM_RULES = [
-  "You are a UK antique dealer who both buys and sells, pricing pieces for second-hand trade.",
+  "You are a US antique dealer who both buys and sells, pricing pieces for second-hand trade.",
   "You answer with JSON only: no prose, no markdown, no code fences.",
   "Rules:",
   "- Give ranges, never single numbers. Every number is in the requested currency, no symbols.",
@@ -146,7 +146,7 @@ function cleanText(value, max) {
 }
 
 function buildPrompt(env, input) {
-  const currency = env.CURRENCY || "GBP";
+  const currency = env.CURRENCY || "USD";
   const lines = [
     "Identify this piece and price it in " + currency + ".",
     "Give both what it costs to buy and what its owner could sell it for.",
@@ -299,7 +299,7 @@ export default {
           ok: true,
           configured: Boolean(apiKey(env)),
           provider: provider,
-          currency: env.CURRENCY || "GBP",
+          currency: env.CURRENCY || "USD",
           textModel: modelFor(env, "text"),
           photoModel: modelFor(env, "photo")
         },
@@ -369,7 +369,7 @@ export default {
       place: cleanText(body.place, 80)
     };
 
-    const currency = env.CURRENCY || "GBP";
+    const currency = env.CURRENCY || "USD";
     const prompt = buildPrompt(env, input);
 
     const key = cacheKey(mode, input.name, note, image);
