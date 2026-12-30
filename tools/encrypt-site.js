@@ -16,7 +16,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
 const siteDir = path.join(root, "sites");
 const outDir = path.resolve(root, process.argv[2] || "dist");
-const password = process.env.SITE_PASSWORD || "";
+// Normalise the secret so its capitalisation or stray whitespace cannot change
+// the key: the page always unlocks with the lowercase password.
+const password = (process.env.SITE_PASSWORD || "").trim().toLowerCase();
 
 // pagecrypt recommends at least 2,000,000 iterations for a static page.
 const ITERATIONS = 3000000;
