@@ -4,7 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Duplicate File Finder</title>
-<link rel="icon" href="data:,">
+<meta name="application-name" content="Duplicate File Finder">
+<meta name="theme-color" content="#0e1320">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -17,6 +23,9 @@
     </div>
   </div>
   <button id="btnExport" class="btn outline" disabled title="Save a CSV or HTML report of the scan results">Export report</button>
+  <button id="btnUpdates" class="btn ghost" type="button" title="Check if a newer version of the app is ready">Check for updates</button>
+  <button id="btnSelfCheck" class="btn ghost" type="button" title="Check the port, app window, Recycle Bin and folders on this computer">Self-check</button>
+  <button id="btnTheme" class="btn ghost" type="button" title="Switch between dark mode and light mode">Light mode</button>
   <button id="btnHelp" class="btn ghost">How it works</button>
 </header>
 
@@ -36,10 +45,25 @@
     </div>
     <p class="hint" id="dropHint">Tip: drag folders from File Explorer onto this window to add them. With the Windows shortcut, right-click a folder and choose <b>Send to</b> &gt; <b>Duplicate File Finder</b> (run <code>install-send-to.bat</code> once).</p>
 
+    <div class="row wrap" id="profileRow">
+      <span class="muted">Saved profiles:</span>
+      <span id="profileList" class="recent-list"></span>
+      <button id="btnSaveProfile" class="btn outline small" type="button" title="Save the folders, subfolder setting, file types, exclusions and keep rules above as a profile">Save profile...</button>
+      <button id="btnExportSettings" class="btn outline small" type="button" title="Save all settings to a file">Save settings file...</button>
+      <button id="btnImportSettings" class="btn outline small" type="button" title="Load settings from a file">Load settings file...</button>
+      <input id="settingsFileInput" type="file" accept=".json,application/json" hidden>
+    </div>
+
     <div class="row wrap" id="recentRow" hidden>
       <span class="muted">Recent scans:</span>
       <span id="recentList" class="recent-list"></span>
       <button id="btnClearRecent" class="btn ghost small" type="button" title="Clear the list of recent scans">Clear</button>
+    </div>
+
+    <div class="row wrap" id="scheduleRow">
+      <span class="muted" title="Scheduled scans also run from the server when the app window is closed (start the app with --background, or use the Windows Startup shortcut)">Scheduled scans:</span>
+      <span id="scheduleList" class="recent-list"></span>
+      <button id="btnSchedules" class="btn outline small" type="button" title="Run scans on a timer while the app window is open, and read a summary after each run">Schedules...</button>
     </div>
 
     <div class="row wrap" id="typeChips">
@@ -58,18 +82,38 @@
       <button id="btnExclusions" class="btn outline small" type="button">Exclusions...</button>
     </div>
 
+    <div class="row wrap" id="scanOptRow">
+      <label class="muted" for="scanWorkers">Files read at once:</label>
+      <select id="scanWorkers" class="input select" title="How many files the scan compares at the same time. Fewer files use less disk and CPU." aria-label="Files read at once">
+        <option value="0">Automatic (up to 8)</option>
+        <option value="1">1 (least disk use)</option>
+        <option value="2">2</option>
+        <option value="4">4</option>
+        <option value="8">8 (fastest)</option>
+      </select>
+      <label class="check" title="Stop a removal that would remove every copy of a group"><input type="checkbox" id="chkKeepOne" checked> Always keep at least one copy in each group</label>
+    </div>
+
     <div class="row scan-row">
       <button id="btnScan" class="btn primary big">Scan for duplicates</button>
+      <button id="btnScanCorrupt" class="btn outline btn-corrupt-scan" type="button" title="Check images, videos, music, documents and archives for damage">Scan for corrupted files</button>
       <button id="btnStop" class="btn danger-outline" hidden>Stop</button>
-      <button id="btnLiveScan" class="btn outline" type="button" hidden title="Open the window with the duplicate groups found so far">Found duplicates</button>
+      <button id="btnLiveScan" class="btn outline" type="button" hidden title="Open the separate results window with the duplicate groups found">Found duplicates</button>
       <button id="btnUndo" class="btn outline" title="Move files back from the last quarantine, merge (move) or sort (move) action">Undo last action</button>
       <button id="btnQuarantine" class="btn outline" type="button" title="See the files in the quarantine folder, restore them or delete them">Quarantine...</button>
+      <button id="btnRecycleBin" class="btn outline" type="button" title="See files the app sent to the Windows Recycle Bin and put them back" aria-label="Open the Recycle Bin list">Recycle Bin...</button>
+      <button id="btnHistory" class="btn outline" type="button" title="See every change the app made and undo a move from the list" aria-label="Open the action history">History...</button>
       <button id="btnOpenMerge" class="btn outline" type="button" title="Move or copy all files from the folders above into one target folder">Merge folders...</button>
       <button id="btnEmptyDirs" class="btn outline" title="Remove folders that contain no files (checked in the folders above)">Remove empty folders</button>
       <button id="btnTimelog" class="btn outline" type="button" title="Time each process started and finished">Time log</button>
       <div class="progress-wrap" id="progressWrap" hidden>
-        <div class="progress"><div class="progress-bar" id="progressBar"></div></div>
+        <div class="progress-steps" id="progressSteps"></div>
+        <div class="progress-line">
+          <div class="progress"><div class="progress-bar" id="progressBar"></div></div>
+          <span class="progress-pct" id="progressPct">0%</span>
+        </div>
         <div class="progress-text" id="progressText"></div>
+        <div class="progress-clock" id="scanClock" hidden></div>
       </div>
     </div>
   </section>
@@ -82,31 +126,59 @@
     </div>
     <div class="summary" id="summary"></div>
 
-    <div class="tabs" role="tablist">
-      <button class="tab active" data-tab="groups" role="tab">Duplicate groups <span class="pill" id="tabGroupCount">0</span></button>
-      <button class="tab" data-tab="near" role="tab">Near-identical <span class="pill" id="tabNearCount">0</span></button>
-      <button class="tab" data-tab="files" role="tab">All files <span class="pill" id="tabFileCount">0</span></button>
-      <button class="tab" data-tab="merge" role="tab">Merge folders</button>
-      <button class="tab" data-tab="sort" role="tab">Sort by type</button>
+    <div class="tabs" role="tablist" aria-label="Result tabs">
+      <button class="tab active" id="tab-groups" data-tab="groups" role="tab" aria-selected="true" aria-controls="panel-groups" tabindex="0">Duplicate groups <span class="pill" id="tabGroupCount">0</span></button>
+      <button class="tab" id="tab-near" data-tab="near" role="tab" aria-selected="false" aria-controls="panel-near" tabindex="-1">Near-identical <span class="pill" id="tabNearCount">0</span></button>
+      <button class="tab" id="tab-files" data-tab="files" role="tab" aria-selected="false" aria-controls="panel-files" tabindex="-1">All files <span class="pill" id="tabFileCount">0</span></button>
+      <button class="tab" id="tab-corrupt" data-tab="corrupt" role="tab" aria-selected="false" aria-controls="panel-corrupt" tabindex="-1">Corrupted files <span class="pill" id="tabCorruptCount">0</span></button>
+      <button class="tab" id="tab-merge" data-tab="merge" role="tab" aria-selected="false" aria-controls="panel-merge" tabindex="-1">Merge folders</button>
+      <button class="tab" id="tab-sort" data-tab="sort" role="tab" aria-selected="false" aria-controls="panel-sort" tabindex="-1">Sort files</button>
     </div>
 
     <!-- Duplicate groups -->
-    <div class="panel" id="panel-groups">
+    <div class="panel" id="panel-groups" role="tabpanel" aria-labelledby="tab-groups">
       <div class="row wrap bulk-row">
         <button id="btnRemoveAllExtras" class="btn danger-outline" type="button" disabled title="Show the full list of extra copies in every duplicate group, then remove them after one confirmation">Remove extras in all groups...</button>
+        <button id="btnDupFolders" class="btn outline" type="button" title="Find folders that hold the same files (for example two backups of one folder)">Duplicate folders...</button>
+        <button id="btnEmptyFiles" class="btn outline" type="button" title="List 0 byte files. The scan skips them.">Empty files...</button>
+        <button id="btnCompareFolders" class="btn outline" type="button" title="Run a scan first. Then compare two folders." disabled>Compare two folders...</button>
         <span id="removeAllExtrasInfo" class="muted"></span>
       </div>
       <div class="groups-layout">
         <aside class="group-list-wrap">
           <div class="list-tools">
-            <input id="groupSearch" class="input" type="search" placeholder="Search duplicate file names...">
-            <select id="keepRule" class="input select" title="Which copy to keep in every group">
+            <input id="groupSearch" class="input" type="search" placeholder="Search duplicate file names..." aria-label="Search duplicate file names">
+            <input id="groupFolderFilter" class="input" type="search" placeholder="Filter by folder..." title="Show only groups that have a copy in a folder with this text" aria-label="Filter duplicate groups by folder">
+            <select id="groupSizeFilter" class="input select" title="Show only groups at least this big" aria-label="Show only groups at least this size">
+              <option value="0">Any size</option><option value="1048576">1 MB or more</option><option value="10485760">10 MB or more</option><option value="104857600">100 MB or more</option><option value="1073741824">1 GB or more</option>
+            </select>
+            <select id="keepRule" class="input select" title="Which copy to keep in every group" aria-label="Keep rule">
               <option value="newest-largest">Rule: keep newest, then largest</option>
               <option value="newest">Rule: keep the newest file</option>
               <option value="oldest">Rule: keep the oldest file</option>
               <option value="shortest">Rule: keep the shortest path</option>
+              <option value="prefer-folder">Rule: keep copy in a chosen folder</option>
+              <option value="prefer-drive">Rule: keep copy on a chosen drive</option>
             </select>
             <button id="btnTypeRules" class="btn outline small" type="button" title="Set a different keep rule for each file type">Per-type rules...</button>
+            <div class="list-sort-row">
+              <select id="groupSortBy" class="input select" title="Sort the duplicate groups by file extension, date modified or size" aria-label="Sort duplicate groups">
+                <option value="">Sort groups: scan order</option>
+                <option value="ext">Sort groups: file extension</option>
+                <option value="date">Sort groups: date modified</option>
+                <option value="size">Sort groups: size</option>
+              </select>
+              <button id="groupSortDir" class="btn outline small" type="button" title="Switch between ascending and descending" aria-label="Switch the group sort order">&#9660;</button>
+            </div>
+            <label class="check small-check" title="Hide groups where every copy is in the same folder"><input type="checkbox" id="chkCrossFolder"> Copies in 2+ folders only</label>
+          </div>
+          <div id="keepTargetRow" class="keep-target" hidden>
+            <div id="keepFolderRow" class="path-row" hidden>
+              <input id="keepFolder" class="input" type="text" placeholder="Folder path to keep, for example D:\Photos" spellcheck="false" title="Keep the copy that is in this folder or in one of its subfolders">
+              <button id="keepFolderBrowse" class="btn outline small" type="button">Browse...</button>
+            </div>
+            <select id="keepDrive" class="input select" title="Keep the copy that is on this drive" hidden></select>
+            <p class="hint" id="keepTargetHint"></p>
           </div>
           <div id="groupList" class="group-list"></div>
         </aside>
@@ -115,11 +187,24 @@
     </div>
 
     <!-- Near-identical files (same content in another quality) -->
-    <div class="panel" id="panel-near" hidden>
+    <div class="panel" id="panel-near" role="tabpanel" aria-labelledby="tab-near" hidden>
+      <div class="row wrap bulk-row">
+        <button id="btnSimilarPhotos" class="btn outline" type="button" title="Find photos that look the same but have different bytes, size or name. Suggestions only.">Similar photos...</button>
+        <span id="similarPhotosInfo" class="muted">Not run yet. Needs a scan.</span>
+      </div>
       <div class="groups-layout">
         <aside class="group-list-wrap">
           <div class="list-tools">
-            <input id="nearSearch" class="input" type="search" placeholder="Search near-identical file names...">
+            <input id="nearSearch" class="input" type="search" placeholder="Search near-identical file names..." aria-label="Search near-identical file names">
+            <div class="list-sort-row">
+              <select id="nearSortBy" class="input select" title="Sort the near-identical groups by file extension, date modified or size" aria-label="Sort near-identical groups">
+                <option value="">Sort groups: scan order</option>
+                <option value="ext">Sort groups: file extension</option>
+                <option value="date">Sort groups: date modified</option>
+                <option value="size">Sort groups: size</option>
+              </select>
+              <button id="nearSortDir" class="btn outline small" type="button" title="Switch between ascending and descending" aria-label="Switch the group sort order">&#9660;</button>
+            </div>
           </div>
           <div id="nearList" class="group-list"></div>
         </aside>
@@ -128,9 +213,9 @@
     </div>
 
     <!-- All files -->
-    <div class="panel" id="panel-files" hidden>
+    <div class="panel" id="panel-files" role="tabpanel" aria-labelledby="tab-files" hidden>
       <div class="toolbar">
-        <input id="fileSearch" class="input" type="search" placeholder="Search by name or folder...">
+        <input id="fileSearch" class="input" type="search" placeholder="Search by name or folder..." aria-label="Search all files by name or folder">
         <select id="fileTypeFilter" class="input select">
           <option value="">All types</option>
           <option value="video">Video</option>
@@ -164,12 +249,26 @@
         <button id="btnQuarantineFiles" class="btn outline" disabled>Move selected to quarantine</button>
         <button id="btnDeleteFiles" class="btn danger-outline" disabled>Delete selected</button>
       </div>
-      <p class="hint" id="filesHint">Tick files to compare them, or to remove them. The table shows every detail in its own column. <b>Click a column header</b> to sort by that column; click it again to reverse the order. Use <b>Columns...</b> to show more columns, and scroll sideways when the table is wide.</p>
+      <p class="hint" id="filesHint">Tick files to compare them, or to remove them. The table shows every detail in its own column. <b>Click a column header</b> to sort by that column; click it again to reverse the order. <b>Drag the line between two column headers</b> to change a column width; double-click the line to reset all widths. Use <b>Columns...</b> to show more columns, and scroll sideways when the table is wide.</p>
       <div class="table-scroll tall" id="filesTableWrap"></div>
     </div>
 
     <!-- Merge folders -->
-    <div class="panel" id="panel-merge" hidden>
+    <!-- Corrupted files -->
+    <div class="panel" id="panel-corrupt" role="tabpanel" aria-labelledby="tab-corrupt" hidden>
+      <div class="toolbar">
+        <span class="muted" id="corruptHint">Checks images, videos, music, documents and archives for bad headers, missing end markers and cut-short files. A normal scan also checks every file. Tick files to move them to quarantine, send them to the Recycle Bin, or delete them.</span>
+        <button class="btn outline btn-corrupt-scan" type="button">Scan for corrupted files</button>
+      </div>
+      <div class="toolbar" style="margin-top:10px">
+        <button id="btnCorruptQuarantine" class="btn outline" type="button" disabled>Move selected to quarantine</button>
+        <button id="btnCorruptRecycle" class="btn outline" type="button" disabled>Send selected to Recycle Bin</button>
+        <button id="btnCorruptDelete" class="btn danger-outline" type="button" disabled>Delete selected</button>
+      </div>
+      <div id="corruptWrap"></div>
+    </div>
+
+    <div class="panel" id="panel-merge" role="tabpanel" aria-labelledby="tab-merge" hidden>
       <div class="merge-box">
         <h3>Merge folders into one folder</h3>
         <p class="hint">Move or copy every file from the folders in step 1 into one target folder. Exact copies are skipped by content, and files with the same name get a number like <code>clip (1).mp4</code>.</p>
@@ -197,18 +296,22 @@
           <button id="btnMergeStop" class="btn danger-outline" hidden>Stop</button>
           <span id="mergeStatus" class="muted"></span>
           <div class="progress-wrap" id="mergeProgressWrap" hidden>
-            <div class="progress"><div class="progress-bar" id="mergeProgressBar"></div></div>
+            <div class="progress-steps" id="mergeProgressSteps"></div>
+            <div class="progress-line">
+              <div class="progress"><div class="progress-bar" id="mergeProgressBar"></div></div>
+              <span class="progress-pct" id="mergeProgressPct">0%</span>
+            </div>
             <div class="progress-text" id="mergeProgressText"></div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Sort by type -->
-    <div class="panel" id="panel-sort" hidden>
+    <!-- Sort files -->
+    <div class="panel" id="panel-sort" role="tabpanel" aria-labelledby="tab-sort" hidden>
       <div class="merge-box">
-        <h3>Sort files into folders by type</h3>
-        <p class="hint">Move or copy every file from the folders in step 1 into one folder per type inside the target folder: <b>Video</b>, <b>Music</b>, <b>Documents</b>, <b>Images</b>, <b>Archives</b> and <b>Other</b>. Exact copies are skipped by content, and files with the same name get a number like <code>clip (1).mp4</code>.</p>
+        <h3>Sort files into folders</h3>
+        <p class="hint">Move or copy every file from the folders in step 1 into subfolders inside the target folder. Choose how to sort: by <b>file type</b> (<b>Video</b>, <b>Music</b>, <b>Documents</b>, <b>Images</b>, <b>Archives</b>, <b>Other</b>), by <b>file extension</b> (for example <code>mp4</code>, <code>jpg</code>, <code>pdf</code>), by the <b>year in the date modified</b> (for example <code>2025</code>), or by <b>size</b> (<b>Under 1 MB</b>, <b>1 MB to 10 MB</b>, <b>10 MB to 100 MB</b>, <b>100 MB to 1 GB</b>, <b>1 GB and more</b>). Exact copies are skipped by content, and files with the same name get a number like <code>clip (1).mp4</code>.</p>
         <div class="field">
           <label>Source folders (from step 1)</label>
           <div id="sortSources" class="merge-sources"></div>
@@ -221,6 +324,15 @@
           </div>
         </div>
         <div class="field">
+          <label for="sortBy">Sort files by</label>
+          <select id="sortBy" class="input select">
+            <option value="type">File type (Video, Music, Documents, Images, Archives, Other)</option>
+            <option value="ext">File extension (mp4, jpg, pdf, ...)</option>
+            <option value="date">Date modified, one folder per year (2025, 2024, ...)</option>
+            <option value="size">Size (Under 1 MB, 1 MB to 10 MB, 10 MB to 100 MB, 100 MB to 1 GB, 1 GB and more)</option>
+          </select>
+        </div>
+        <div class="field" id="sortTypesField">
           <label>File types to sort <span class="muted" id="sortCounts"></span></label>
           <div class="row wrap" id="sortTypes">
             <label class="chip"><input type="checkbox" data-cat="video" checked><span class="dot cat-video"></span>Video &rarr; Video</label>
@@ -244,7 +356,11 @@
           <button id="btnSortStop" class="btn danger-outline" hidden>Stop</button>
           <span id="sortStatus" class="muted"></span>
           <div class="progress-wrap" id="sortProgressWrap" hidden>
-            <div class="progress"><div class="progress-bar" id="sortProgressBar"></div></div>
+            <div class="progress-steps" id="sortProgressSteps"></div>
+            <div class="progress-line">
+              <div class="progress"><div class="progress-bar" id="sortProgressBar"></div></div>
+              <span class="progress-pct" id="sortProgressPct">0%</span>
+            </div>
             <div class="progress-text" id="sortProgressText"></div>
           </div>
         </div>
@@ -254,7 +370,7 @@
 </main>
 
 <!-- Folder browser -->
-<dialog id="browserDlg" class="dlg">
+<dialog id="browserDlg" class="dlg" aria-labelledby="browserTitle">
   <div class="dlg-head">
     <h2 id="browserTitle">Choose a folder</h2>
     <button class="x" data-close="browserDlg" aria-label="Close">&times;</button>
@@ -274,9 +390,9 @@
 </dialog>
 
 <!-- Compare -->
-<dialog id="compareDlg" class="dlg wide">
+<dialog id="compareDlg" class="dlg wide" aria-labelledby="compareTitle">
   <div class="dlg-head">
-    <h2>Compare file details</h2>
+    <h2 id="compareTitle">Compare file details</h2>
     <button class="x" data-close="compareDlg" aria-label="Close">&times;</button>
   </div>
   <div id="compareBody" class="dlg-body"></div>
@@ -286,7 +402,7 @@
 </dialog>
 
 <!-- Confirm remove -->
-<dialog id="confirmDlg" class="dlg">
+<dialog id="confirmDlg" class="dlg" aria-labelledby="confirmTitle">
   <div class="dlg-head">
     <h2 id="confirmTitle">Remove files</h2>
     <button class="x" data-close="confirmDlg" aria-label="Close">&times;</button>
@@ -299,9 +415,9 @@
 </dialog>
 
 <!-- Confirm permanent delete one more time -->
-<dialog id="confirmDeleteDlg" class="dlg">
+<dialog id="confirmDeleteDlg" class="dlg" aria-labelledby="confirmDeleteTitle">
   <div class="dlg-head">
-    <h2>Delete permanently?</h2>
+    <h2 id="confirmDeleteTitle">Delete permanently?</h2>
     <button class="x" data-close="confirmDeleteDlg" aria-label="Close">&times;</button>
   </div>
   <div id="confirmDeleteBody" class="dlg-body"></div>
@@ -312,22 +428,24 @@
 </dialog>
 
 <!-- Undo last action -->
-<dialog id="undoDlg" class="dlg wide">
+<dialog id="undoDlg" class="dlg wide" aria-labelledby="undoTitle">
   <div class="dlg-head">
     <h2 id="undoTitle">Undo last action</h2>
     <button class="x" data-close="undoDlg" aria-label="Close">&times;</button>
   </div>
   <div id="undoBody" class="dlg-body"></div>
   <div class="dlg-foot">
+    <button id="btnUndoLoad2" class="btn outline" type="button" title="Undo from a saved undo list file">Load undo list...</button>
     <button class="btn ghost" data-close="undoDlg">Cancel</button>
+    <button id="undoExport" class="btn outline" type="button" title="Save a list of the last action as a file, so you can undo it later">Export undo list...</button>
     <button id="undoGo" class="btn primary">Restore files</button>
   </div>
 </dialog>
 
 <!-- Quarantine manager -->
-<dialog id="quarantineDlg" class="dlg wide">
+<dialog id="quarantineDlg" class="dlg wide" aria-labelledby="quarantineTitle">
   <div class="dlg-head">
-    <h2>Quarantine folder</h2>
+    <h2 id="quarantineTitle">Quarantine folder</h2>
     <button class="x" data-close="quarantineDlg" aria-label="Close">&times;</button>
   </div>
   <div class="dlg-body">
@@ -337,7 +455,19 @@
       <button id="btnQuarantineBrowse" class="btn outline" type="button">Browse...</button>
       <button id="btnQuarantineList" class="btn outline" type="button">Show files</button>
     </div>
+    <div id="quarantineSuggest" class="row wrap" style="margin:6px 0" aria-label="Suggested quarantine folders"></div>
+    <div class="row wrap" style="margin:8px 0">
+      <span class="muted">Auto-clean rule:</span>
+      <label class="muted">Delete files older than <input id="quarantineOlderDays" class="input" type="number" min="0" step="1" style="width:70px"> days</label>
+      <label class="muted">Keep folder under <input id="quarantineMaxMb" class="input" type="number" min="0" step="1" style="width:90px"> MB</label>
+      <button id="btnQuarantineClean" class="btn outline small" type="button" title="Delete quarantined files that are too old or over the size limit. Asks first.">Clean now...</button>
+      <span class="muted">The rule also runs after each move to quarantine. 0 = off.</span>
+    </div>
     <div id="quarantineInfo" class="rep-log"></div>
+    <div class="row wrap" style="margin:8px 0">
+      <button id="btnUndoLoad" class="btn outline small" type="button" title="Move files back with a saved undo list file">Load undo list...</button>
+      <span class="muted">Move files back with a saved undo list file.</span>
+    </div>
     <div class="table-scroll" id="quarantineTableWrap" style="max-height:300px"></div>
   </div>
   <div class="dlg-foot">
@@ -348,7 +478,7 @@
 </dialog>
 
 <!-- Confirm a quarantine restore or delete -->
-<dialog id="quarantineConfirmDlg" class="dlg">
+<dialog id="quarantineConfirmDlg" class="dlg" aria-labelledby="quarantineConfirmTitle">
   <div class="dlg-head">
     <h2 id="quarantineConfirmTitle">Confirm</h2>
     <button class="x" data-close="quarantineConfirmDlg" aria-label="Close">&times;</button>
@@ -360,8 +490,44 @@
   </div>
 </dialog>
 
+<!-- Recycle Bin list (Windows) -->
+<dialog id="recycleDlg" class="dlg wide" aria-labelledby="recycleTitle">
+  <div class="dlg-head">
+    <h2 id="recycleTitle">Recycle Bin</h2>
+    <button class="x" data-close="recycleDlg" aria-label="Close">&times;</button>
+  </div>
+  <div class="dlg-body">
+    <p class="hint" style="margin-top:0">This list shows the files the app sent to the Windows Recycle Bin. Tick files to put them back in their old folders, or remove them from this list (that does not delete anything). You can also restore them from the Recycle Bin in Windows. Nothing changes until you click Confirm.</p>
+    <div id="recycleInfo" class="rep-log"></div>
+    <div class="table-scroll" id="recycleTableWrap" style="max-height:300px"></div>
+  </div>
+  <div class="dlg-foot">
+    <button id="btnRecycleRefresh" class="btn outline" type="button">Show list</button>
+    <button class="btn ghost" data-close="recycleDlg">Close</button>
+    <button id="btnRecycleForget" class="btn danger-outline" type="button" disabled>Remove from list</button>
+    <button id="btnRecycleRestore" class="btn primary" type="button" disabled>Restore selected</button>
+  </div>
+</dialog>
+
+<!-- Action history: every change the app made, with undo for moves -->
+<dialog id="historyDlg" class="dlg wide" aria-labelledby="historyTitle">
+  <div class="dlg-head">
+    <h2 id="historyTitle">Action history</h2>
+    <button class="x" data-close="historyDlg" aria-label="Close">&times;</button>
+  </div>
+  <div class="dlg-body">
+    <p class="hint" style="margin-top:0">Every change the app made, newest first. Only moves can be undone: quarantine, merge with Move, and Sort files with Move. Copy actions, Recycle Bin sends and permanent deletes cannot be undone here.</p>
+    <div id="historyInfo" class="rep-log"></div>
+    <div class="table-scroll" id="historyTableWrap" style="max-height:320px"></div>
+  </div>
+  <div class="dlg-foot">
+    <button id="btnHistoryRefresh" class="btn outline" type="button">Refresh</button>
+    <button class="btn ghost" data-close="historyDlg">Close</button>
+  </div>
+</dialog>
+
 <!-- Confirm merge / sort plan -->
-<dialog id="planDlg" class="dlg wide">
+<dialog id="planDlg" class="dlg wide" aria-labelledby="planTitle">
   <div class="dlg-head">
     <h2 id="planTitle">Confirm</h2>
     <button class="x" data-close="planDlg" aria-label="Close">&times;</button>
@@ -374,36 +540,62 @@
 </dialog>
 
 <!-- Report -->
-<dialog id="reportDlg" class="dlg wide">
+<dialog id="reportDlg" class="dlg wide" aria-labelledby="reportTitle">
   <div class="dlg-head">
     <h2 id="reportTitle">Result</h2>
     <button class="x" data-close="reportDlg" aria-label="Close">&times;</button>
   </div>
   <div id="reportBody" class="dlg-body"></div>
   <div class="dlg-foot">
+    <button id="reportShowSkipped" class="btn outline" hidden>Select skipped duplicates in All files</button>
     <button id="reportScanAgain" class="btn primary" hidden>Scan again</button>
     <button class="btn ghost" data-close="reportDlg">Close</button>
   </div>
 </dialog>
 
 <!-- Live duplicates during a scan -->
-<dialog id="liveScanDlg" class="dlg wide">
+<dialog id="liveScanDlg" class="dlg wide" aria-labelledby="liveScanTitle">
   <div class="dlg-head">
     <h2 id="liveScanTitle">Scanning...</h2>
     <button class="x" type="button" aria-label="Close" title="Hide this window. The scan keeps going.">&times;</button>
   </div>
+  <div class="list-sort-row live-sort-row">
+    <select id="liveSortBy" class="input select" title="Sort the duplicate groups by file extension, date modified or size">
+      <option value="">Sort groups: scan order</option>
+      <option value="ext">Sort groups: file extension</option>
+      <option value="date">Sort groups: date modified</option>
+      <option value="size">Sort groups: size</option>
+    </select>
+    <button id="liveSortDir" class="btn outline small" type="button" title="Switch between ascending and descending" aria-label="Switch the group sort order">&#9660;</button>
+  </div>
   <div id="liveScanBody" class="dlg-body"></div>
   <div class="dlg-foot">
+    <span class="muted" id="liveScanClock" style="margin-right:auto"></span>
     <span class="muted" id="liveScanInfo"></span>
     <button id="liveScanStop" class="btn danger-outline" type="button">Stop scan</button>
     <button id="liveScanDone" class="btn primary" type="button">Done</button>
   </div>
 </dialog>
 
-<!-- Time log: start and finish time of each process -->
-<dialog id="timelogDlg" class="dlg wide">
+<!-- Self-check: does the app work on this computer? -->
+<dialog id="selfCheckDlg" class="dlg wide" aria-labelledby="selfCheckTitle">
   <div class="dlg-head">
-    <h2>Time log</h2>
+    <h2 id="selfCheckTitle">Self-check</h2>
+    <button class="x" data-close="selfCheckDlg" aria-label="Close">&times;</button>
+  </div>
+  <div id="selfCheckBody" class="dlg-body"></div>
+  <div class="dlg-foot">
+    <span class="muted shortcut-status" id="shortcutStatus"></span>
+    <button id="btnRepairShortcuts" class="btn outline" type="button" title="Rebuild the Desktop and Send to shortcuts so they point at this app file">Repair shortcuts</button>
+    <button id="btnRunSelfCheck" class="btn outline" type="button">Check again</button>
+    <button class="btn primary" data-close="selfCheckDlg">Close</button>
+  </div>
+</dialog>
+
+<!-- Time log: start and finish time of each process -->
+<dialog id="timelogDlg" class="dlg wide" aria-labelledby="timelogTitle">
+  <div class="dlg-head">
+    <h2 id="timelogTitle">Time log</h2>
     <button class="x" data-close="timelogDlg" aria-label="Close">&times;</button>
   </div>
   <div id="timelogBody" class="dlg-body"></div>
@@ -414,7 +606,7 @@
 </dialog>
 
 <!-- Remove empty folders -->
-<dialog id="emptyDlg" class="dlg">
+<dialog id="emptyDlg" class="dlg" aria-labelledby="emptyTitle">
   <div class="dlg-head">
     <h2 id="emptyTitle">Remove empty folders</h2>
     <button class="x" data-close="emptyDlg" aria-label="Close">&times;</button>
@@ -427,13 +619,13 @@
 </dialog>
 
 <!-- Keep rule per file type -->
-<dialog id="typeRulesDlg" class="dlg">
+<dialog id="typeRulesDlg" class="dlg" aria-labelledby="typeRulesTitle">
   <div class="dlg-head">
-    <h2>Keep rule per file type</h2>
+    <h2 id="typeRulesTitle">Keep rule per file type</h2>
     <button class="x" data-close="typeRulesDlg" aria-label="Close">&times;</button>
   </div>
   <div class="dlg-body">
-    <p class="hint" style="margin-top:0">Choose which copy to keep in each exact duplicate group. A type set to <b>Same as main rule</b> uses the rule in the <b>Rule:</b> box (<span id="typeRulesMain"></span>). After you save, a copy that you picked by hand in a group goes back to the rule.</p>
+    <p class="hint" style="margin-top:0">Choose which copy to keep in each exact duplicate group. A type set to <b>Same as main rule</b> uses the rule in the <b>Rule:</b> box (<span id="typeRulesMain"></span>). The chosen folder rule and chosen drive rule use the folder or drive you set for the main rule. After you save, a copy that you picked by hand in a group goes back to the rule.</p>
     <table class="data type-rules">
       <thead><tr><th>File type</th><th>Keep rule</th></tr></thead>
       <tbody id="typeRulesBody"></tbody>
@@ -446,13 +638,13 @@
 </dialog>
 
 <!-- Exclusions -->
-<dialog id="excludeDlg" class="dlg">
+<dialog id="excludeDlg" class="dlg" aria-labelledby="excludeTitle">
   <div class="dlg-head">
-    <h2>Exclusions</h2>
+    <h2 id="excludeTitle">Exclusions</h2>
     <button class="x" data-close="excludeDlg" aria-label="Close">&times;</button>
   </div>
   <div class="dlg-body">
-    <p class="hint" style="margin-top:0">Folders and files that match this list are skipped by Scan, Merge folders, Sort by type and Remove empty folders. Use <code>*</code> for any text and <code>?</code> for one character. Names are not case-sensitive. One name or pattern per line.</p>
+    <p class="hint" style="margin-top:0">Folders and files that match this list are skipped by Scan, Merge folders, Sort files and Remove empty folders. Use <code>*</code> for any text and <code>?</code> for one character. Names are not case-sensitive. One name or pattern per line.</p>
     <div class="field">
       <label for="excludeDirsInput">Folder names to skip</label>
       <textarea id="excludeDirsInput" class="input textarea" rows="5" spellcheck="false" placeholder="For example:&#10;_quarantine&#10;backups&#10;OneDrive*"></textarea>
@@ -470,9 +662,9 @@
 </dialog>
 
 <!-- Export report -->
-<dialog id="exportDlg" class="dlg">
+<dialog id="exportDlg" class="dlg" aria-labelledby="exportTitle">
   <div class="dlg-head">
-    <h2>Export report</h2>
+    <h2 id="exportTitle">Export report</h2>
     <button class="x" data-close="exportDlg" aria-label="Close">&times;</button>
   </div>
   <div class="dlg-body">
@@ -512,9 +704,9 @@
 </dialog>
 
 <!-- Column chooser -->
-<dialog id="columnsDlg" class="dlg">
+<dialog id="columnsDlg" class="dlg" aria-labelledby="columnsTitle">
   <div class="dlg-head">
-    <h2>Choose columns</h2>
+    <h2 id="columnsTitle">Choose columns</h2>
     <button class="x" data-close="columnsDlg" aria-label="Close">&times;</button>
   </div>
   <div class="dlg-body">
@@ -527,35 +719,52 @@
 </dialog>
 
 <!-- Help -->
-<dialog id="helpDlg" class="dlg">
+<dialog id="helpDlg" class="dlg" aria-labelledby="helpTitle">
   <div class="dlg-head">
-    <h2>How it works</h2>
+    <h2 id="helpTitle">How it works</h2>
     <button class="x" data-close="helpDlg" aria-label="Close">&times;</button>
   </div>
   <div class="dlg-body help">
     <ol>
-      <li><b>No internet connection needed.</b> The app window loads the page from the local server on <code>127.0.0.1</code> on your computer. All page files are inside the app, and nothing is loaded from the internet. Scan, Compare, Merge folders, Sort by type, Quarantine and Undo work the same with Wi-Fi off.</li>
+      <li><b>Self-check.</b> Click <b>Self-check</b> at the top right to check that the app works on this computer: the port, the app window, the Recycle Bin script (Windows), write access to the logs and cache folders, and a small scan, quarantine and restore test in a temp folder. Each line shows <b>OK</b>, <b>Note</b> or <b>Problem</b> with a short message. Click <b>Check again</b> to run the checks again. In the same window, <b>Repair shortcuts</b> rebuilds the Desktop and <b>Send to</b> shortcuts so they point at the current <code>DuplicateFileFinder.exe</code> (Windows, .exe build).</li>
+      <li><b>No internet connection needed.</b> The app window loads the page from the local server on <code>127.0.0.1</code> on your computer. All page files are inside the app, and nothing is loaded from the internet. Scan, Compare, Merge folders, Sort files, Quarantine and Undo work the same with Wi-Fi off.</li>
       <li><b>Add folders.</b> Pick the folders you want to check. Turn subfolders on or off, and choose the file types. You can also <b>drag folders</b> from File Explorer and drop them on the window, or right-click a folder and use <b>Send to &gt; Duplicate File Finder</b> (run <code>install-send-to.bat</code> once to add that shortcut).</li>
-      <li><b>Recent scans and Scan again.</b> Every finished scan is saved in <b>Recent scans</b> in step 1 (up to 8). Click a recent item to load its folders and scan again at once. <b>Clear</b> removes the list. In the results, click <b>Scan again</b> to scan the same folders again with the same settings. The list is saved in your browser settings.</li>
+      <li><b>Saved profiles.</b> In step 1, click <b>Save profile...</b> to keep the folders, Include subfolders, the file types, the exclusions, the keep rule and the per-type rules under a name. Click a profile name to load its settings again. The &times; next to a profile deletes it after you confirm; no files change. Up to 20 profiles are kept with your settings.</li>
+      <li><b>Scheduled scans.</b> In step 1, click <b>Schedules...</b> to run scans on a timer while the app window is open: every 15 minutes, every 30 minutes, every hour, every 6 hours, every day or every week. Each schedule uses the settings in step 1 now or a saved profile. A scheduled scan only looks for duplicates and corrupted files; it does not move or delete files by itself. After each run the app shows a short note and keeps a <b>summary</b>: files scanned, duplicate groups, extra copies, their size, near-identical groups, and what changed since the last run (new groups, gone groups, change in size). Click a schedule name in step 1, or <b>Summary</b> in the Schedules window, to read it. If the scan found corrupted files, the summary also shows a <b>Corrupted files</b> list with the count and a table: file, size, type and problem. Click <b>Quarantine corrupted files</b> to move them to the quarantine folder; the app asks you to confirm first, and nothing changes before you confirm. Files moved to quarantine leave the summary list. Each summary is also saved as an <code>.html</code> file in <code>logs\summaries</code>; the saved file lists the corrupted files too but has no button. The last 30 run summaries are kept. Schedules run while the app window is open, or with no window when background mode is on. Tick <b>Keep scheduled scans running after I close the app window</b> in the Schedules window to turn background mode on. Start the app again to open its window, or click <b>Stop background app</b> to end it.</li>
+      <li><b>Safety checks and extra tools.</b> Step 1 has <b>Always keep at least one copy in each group</b> (on by default): a removal that would remove every copy of a group stops first and shows the groups. Before a removal the app checks each file: if its size or modified date changed after the scan, nothing is removed and the app asks you to <b>Scan again</b> or <b>Remove anyway</b>. A copy you pick by hand with the radio button stays KEEP for that group, also after a new scan. In step 1, <b>Files read at once</b> sets how many files the scan compares at the same time (1, 2, 4, 8 or Automatic). The <b>Light mode</b> / <b>Dark mode</b> button at the top right switches the theme. In the Duplicates tab, <b>Duplicate folders...</b> finds folders with the same files (same names and same bytes) and can remove the folders you do not keep; <b>Empty files...</b> lists the 0 byte files the scan skipped. The confirmation window also has <b>Move to another folder</b>: the files go to a folder you choose and keep their modified date. The summary lists files and folders the scan could not read. In Compare, other files show the first part of a text file, or a hex look for other files.</li>
+      <li><b>Recent scans and Scan again.</b> Every finished scan is saved in <b>Recent scans</b> in step 1 (up to 8). Click a recent item to load its folders and scan again at once. <b>Clear</b> removes the list. In the results, click <b>Scan again</b> to scan the same folders again with the same settings. The list is saved with your settings.</li>
       <li><b>Saved last scan and faster rescans.</b> The app keeps the result of the last finished scan, so it is still there when you reload the page or start the app again. The line above the results then shows <b>saved result</b>. When you remove, merge or sort files, the saved result changes with them. When Undo moves files back, they go into the saved result again. The app also keeps file hashes in a cache by file path, size and modified time. When you scan again, it reads only new or changed files; the Time log shows how many hashes came from the cache. The saved scan and the cache are in the <code>.cache</code> folder next to the app.</li>
-      <li><b>Exclusions.</b> Click <b>Exclusions...</b> in step 1 to list folder names and file names to skip (one per line, <code>*</code> and <code>?</code> work as wildcards). For example <code>_quarantine</code>, <code>backups</code>, <code>OneDrive*</code> for folders, and <code>Thumbs.db</code>, <code>*.tmp</code> for files. The list applies to Scan, Merge folders, Sort by type and Remove empty folders. Built-in skips like <code>_quarantine</code> and <code>node_modules</code> stay on.</li>
+      <li><b>Exclusions.</b> Click <b>Exclusions...</b> in step 1 to list folder names and file names to skip (one per line, <code>*</code> and <code>?</code> work as wildcards). For example <code>_quarantine</code>, <code>backups</code>, <code>OneDrive*</code> for folders, and <code>Thumbs.db</code>, <code>*.tmp</code> for files. The list applies to Scan, Merge folders, Sort files and Remove empty folders. Built-in skips like <code>_quarantine</code> and <code>node_modules</code> stay on.</li>
       <li><b>Scan.</b> The app reads each file's details (name, size, path, length, quality, created and modified dates). Video and image quality is shown as 480p, 720p, 1080p, 1440p, 4K or 8K. Two files are duplicates only when their full content is the same. A 720p and a 1080p copy of the same video are <b>not</b> duplicates.</li>
-      <li><b>Review duplicate groups.</b> Select a group on the left. The table shows every copy with all its details. Pick the copy to keep with the radio button, then remove the other copies. You can also compare all copies side by side. <b>Click a column header</b> to sort the copies by that column; click it again to reverse the order. The <b>KEEP</b> copy stays first when two copies have the same value.</li>
+      <li><b>Adjust column widths.</b> Drag the line between two column headers to make a column wider or narrower. The app saves the widths and uses them in the All files table, the duplicate group tables and the results window. Double-click a column edge, or right-click a column header and pick <b>Reset column widths</b>, to make the columns fit their content again.</li>
+      <li><b>Review duplicate groups.</b> Select a group on the left. The table shows every copy with all its details. Pick the copy to keep with the radio button, then remove the other copies. <b>Delete other copies permanently</b> deletes the extras for good after you confirm twice. You can also tick copies in the <b>Delete</b> column (the box in the header ticks all copies in the group). Any copy can be ticked, also the one marked KEEP, or all copies. Then click <b>Delete ticked permanently</b> or <b>Remove ticked</b> to move them to the quarantine folder, send them to the Recycle Bin (Windows) or delete them. You can also compare all copies side by side. <b>Click a column header</b> to sort the copies by that column; click it again to reverse the order. The <b>KEEP</b> copy stays first when two copies have the same value.</li>
       <li><b>Remove extras in all groups.</b> Click <b>Remove extras in all groups...</b> at the top of the Duplicate groups tab to see every extra copy in every group and the total size first. Each group keeps the copy picked by your keep rules, or the copy you picked by hand. Check the list, pick quarantine, Recycle Bin (Windows) or permanent delete, then confirm once. The app then removes all those extra copies in one step, and the Time log shows one entry for it.</li>
-      <li><b>Keep rule per file type.</b> The <b>Rule:</b> box above the group list sets which copy to keep in every group: newest then largest (default), newest, oldest, or shortest path. Click <b>Per-type rules...</b> to give a file type (Video, Music, Documents, Images, Archives, Other) its own rule. After you save, a copy that you picked by hand in a group goes back to the rule.</li>
+      <li><b>Keep rule per file type.</b> The <b>Rule:</b> box above the group list sets which copy to keep in every group: newest then largest (default), newest, oldest, shortest path, copy in a chosen folder, or copy on a chosen drive. For the chosen folder rule, type a folder path in the box below the rule, or click <b>Browse...</b>. A copy in that folder or in one of its subfolders is kept when the group has one. For the chosen drive rule, pick a drive from the list. A copy on that drive is kept when the group has one. If a group has no copy in the chosen folder or on the chosen drive, the app keeps the newest, then the largest. Click <b>Per-type rules...</b> to give a file type (Video, Music, Documents, Images, Archives, Other) its own rule. The two chosen rules use the folder or drive set for the main rule. After you save, a copy that you picked by hand in a group goes back to the rule.</li>
       <li><b>Preview in Compare.</b> The Compare window shows a thumbnail above the table: images show their picture, and videos show a frame at about 1 second with a small player to play or move the time bar. The browser draws the preview, so it shows only formats it can play (for example MP4 with H.264 or WebM).</li>
       <li><b>Near-identical files.</b> The <b>Near-identical</b> tab lists videos and songs that are <b>not</b> byte-for-byte copies but look like the same content in another quality: same file type, almost the same length (video or audio), and a different size, resolution or quality. For example a 720p and a 1080p copy of one video. Check them with <b>Compare</b> before you remove anything: equal length alone does not prove the content is the same, and two unrelated files can have the same length by chance. Exact copies stay in <b>Duplicate groups</b>.</li>
-      <li><b>Remove safely.</b> Removed files go to a quarantine folder by default, so you can move them back. On Windows you can also pick <b>Send to the Recycle Bin</b>: the files go to the Windows Recycle Bin and you can restore them from there if you change your mind. <b>Delete permanently</b> is a separate choice. It deletes the files for good and asks for confirmation again.</li>
+      <li><b>Remove safely.</b> Removed files go to a quarantine folder by default, so you can move them back. On Windows you can also pick <b>Send to the Recycle Bin</b>: the files go to the Windows Recycle Bin and you can restore them from there if you change your mind. <b>Delete permanently</b> is a separate choice. It deletes the files for good and asks for confirmation again. Duplicate copies can be deleted permanently from the duplicate group table, from <b>Delete other copies permanently</b>, or from <b>Delete selected</b> or <b>Delete permanently</b> in the All files tab. On Windows the app also clears the read-only flag and tries again if a file has it.</li>
       <li><b>Merge folders.</b> Click <b>Merge folders...</b> next to the Scan button (no scan needed), or use the Merge folders tab after a scan, to move or copy all folders into one target folder. A confirmation window first shows how many files go to each folder and the target paths. Nothing changes until you click Confirm. Exact copies are skipped, and every action is written to a log file.</li>
-      <li><b>Sort by type.</b> Use the <b>Sort by type</b> tab to put files into one folder per type inside a target folder: Video, Music, Documents, Images, Archives and Other. Tick the types you want. A confirmation window first shows the plan (files per folder and target paths); nothing changes until you click Confirm. Exact copies are skipped, same-name files get a number like <code>clip (1).mp4</code>, and the log is <code>sort_log.csv</code> in the target folder.</li>
+      <li><b>Sort files.</b> Use the <b>Sort files</b> tab to put files into subfolders inside a target folder. In <b>Sort files by</b> pick one: <b>File type</b> (Video, Music, Documents, Images, Archives, Other; tick the types you want), <b>File extension</b> (one folder per extension, for example <code>mp4</code>, <code>jpg</code>, <code>pdf</code>; files without an extension go to <code>No extension</code>), <b>Date modified</b> (one folder per year, for example <code>2025</code>), or <b>Size</b> (<b>Under 1 MB</b>, <b>1 MB to 10 MB</b>, <b>10 MB to 100 MB</b>, <b>100 MB to 1 GB</b>, <b>1 GB and more</b>). A confirmation window first shows the plan (files per folder and target paths); nothing changes until you click Confirm. Exact copies are skipped, same-name files get a number like <code>clip (1).mp4</code>, and the log is <code>sort_log.csv</code> in the target folder.</li>
       <li><b>Export a report.</b> Click <b>Export report</b> at the top right after a scan. Pick <b>HTML</b> (one file that opens in any browser) or <b>CSV</b> (opens in Excel). Tick what to include: summary, duplicate groups, near-identical groups, all files. Pick a folder and a file name, then click <b>Save report</b>. The app shows the full path of the saved file.</li>
-      <li><b>Dry run.</b> Tick <b>Dry run</b> in the Merge or Sort by type tab, then click the button. The app shows the plan and counts, but changes nothing: no files move, no folders are made, no logs are written.</li>
-      <li><b>Undo last action.</b> Click <b>Undo last action</b> next to the Scan button. The app reads the app log, finds the last action that moved files (quarantine, merge with Move, or Sort by type with Move), and shows what will go back where. Nothing changes until you click <b>Restore files</b>. Files go back to their old folders; removed folders are made again. A file is skipped if the old path already has a file or the moved file is gone. Copy-mode merge/sort and permanent delete cannot be undone; files sent to the Recycle Bin can be restored from the Recycle Bin in Windows. Click Undo again to go one action further back.</li>
-      <li><b>Quarantine manager.</b> Click <b>Quarantine...</b> next to the Scan button to see the files in the quarantine folder. The folder name starts as your usual quarantine folder; type another folder or click <b>Browse...</b> to look in a different one, then click <b>Show files</b>. The list shows each file, its size, when it went to quarantine and the old path it came from (from the app log). Tick files, then click <b>Restore selected</b> to move them back to their old folders, or <b>Delete selected permanently</b> to remove them for good. A confirmation window shows the list first; nothing changes until you click Confirm. Restore skips a file if a file already exists at its old path or the app log has no old path for it.</li>
+      <li><b>Dry run.</b> Tick <b>Dry run</b> in the Merge or Sort files tab, then click the button. The app shows the plan and counts, but changes nothing: no files move, no folders are made, no logs are written.</li>
+      <li><b>Export a remove list to undo later.</b> In the <b>Undo last action</b> window, click <b>Export undo list...</b>. The app saves a small <code>.json</code> file with the old path and the new path of every file in the last action. Later, click <b>Undo last action</b> and then <b>Load undo list...</b>, or use <b>Load undo list...</b> in the Quarantine window. Pick the file and check the list; nothing changes until you click <b>Restore files</b>. The file works only while the files are still at their new paths. It does not work for permanent delete.</li>
+      <li><b>Undo last action.</b> Click <b>Undo last action</b> next to the Scan button. The app reads the app log, finds the last action that moved files (quarantine, merge with Move, or Sort files with Move), and shows what will go back where. Nothing changes until you click <b>Restore files</b>. Files go back to their old folders; removed folders are made again. A file is skipped if the old path already has a file or the moved file is gone. Copy-mode merge/sort and permanent delete cannot be undone; files sent to the Recycle Bin can be restored from the Recycle Bin in Windows. Click Undo again to go one action further back.</li>
+      <li><b>Hard links.</b> Two paths can point to the same file on disk (a hard link). The scan does not list these as extra copies, because removing one frees no space. It says how many it skipped, and the All files table marks such files with a hard link tag.</li>
+      <li><b>Quarantine manager.</b> Click <b>Quarantine...</b> next to the Scan button to see the files in the quarantine folder. The folder name starts as your usual quarantine folder; type another folder or click <b>Browse...</b> to look in a different one, then click <b>Show files</b>. The list shows each file, its size, when it went to quarantine and the old path it came from (from the app log). Tick files, then click <b>Restore selected</b> to move them back to their old folders, or <b>Delete selected permanently</b> to remove them for good. A confirmation window shows the list first; nothing changes until you click Confirm. Restore skips a file if a file already exists at its old path or the app log has no old path for it. Below the folder box, click a suggested quarantine folder to load it.</li>
+      <li><b>Recycle Bin window.</b> Click <b>Recycle Bin...</b> next to Quarantine... to see the files this app sent to the Windows Recycle Bin (Windows only). Tick files and click <b>Restore selected</b> to put them back after you confirm. <b>Remove from list</b> only forgets them in the app list.</li>
+      <li><b>History window.</b> Click <b>History...</b> next to Undo last action to see every change the app made, newest first. Rows with <b>Can undo</b> have an <b>Undo this...</b> button. The app shows the old path and the current path first; nothing changes until you click <b>Restore files</b>. Copy actions, Recycle Bin sends and permanent deletes are not undoable.</li>
       <li><b>Remove empty folders.</b> Click <b>Remove empty folders</b> next to the Scan button. The app lists folders that hold no files, asks you first, then removes them. The top folders from step 1 are never removed.</li>
-      <li><b>Live duplicates during a scan.</b> When a scan finds duplicate groups, a window opens and lists each group as soon as it is found. Each copy shows its file name, file type, file path, length, size and other details of that file type (quality, resolution, codec, bitrate). <b>Right-click a column header</b> to add or hide columns. Tick the copies you want to remove. The ticked files stay selected in the <b>All files</b> tab when the scan ends, so you can remove them there. The <b>KEEP</b> tag shows the copy the keep rule picks. Close the window to hide it; click <b>Found duplicates</b> next to Stop to open it again while the scan runs. Nothing is removed without your confirmation.</li>
-      <li><b>Time log.</b> Click <b>Time log</b> next to the Scan button to see when each process started and finished: Scan, Move to quarantine, Send to Recycle Bin, Permanent delete, Remove empty folders, Merge folders, Sort by type, Undo and Export report. Each row shows the start time, finish time, time taken and the result. The last scan time is shown above the results, and the Merge, Sort and Undo windows show their own start and finish times. The last 50 processes are saved in your browser settings.</li>
-      <li><b>Sort a table.</b> In the <b>All files</b> tab and in a duplicate group table, click a column header to sort the rows by that column. Click the same header again to reverse the order. The arrow in the header shows the column and the order. Sorting changes only the view, not the files. Right-click a column header to add or hide columns.</li>
+      <li><b>Live duplicates during a scan.</b> The scan opens a separate results window. It lists each group as soon as it is found, and it stays open after the scan ends. Keep it next to the app window and use the app at the same time. Each copy shows its file name, file type, file path, length, size and other details of that file type (quality, resolution, codec, bitrate). Tick the copies you want to remove. The ticked files stay selected in the <b>All files</b> tab, so you can remove them there. Click <b>Done</b> to close the results window; the app then shows the ticked files in <b>All files</b>. The <b>KEEP</b> tag shows the copy the keep rule picks. Click a group header to collapse or expand that group; click it again to show the copies. If the browser blocks the separate window, the app shows the same list in a window inside the app. Click <b>Found duplicates</b> next to the Scan button to open the results window again; the button stays after a scan. In the app window, right-click a column header to add or hide columns. Nothing is removed without your confirmation.</li>
+      <li><b>Check for updates.</b> Click <b>Check for updates</b> at the top of the app. The app reads a small update file on the internet and compares its version number with your version. If a newer version is ready, the window shows the new version number, the notes, a <b>Download and install update</b> button and an <b>Open download page</b> button. <b>Download and install update</b> gets the update, checks its SHA-256 (a fingerprint of the file) and then starts the installer; the app closes while it installs. If your version is the newest, it says so. The check sends no files and changes nothing. If there is no internet connection, the window says that the check failed and shows the update address.</li>
+      <li><b>Settings are kept next to the app.</b> Your folders, profiles, keep rules, exclusions, schedules and other settings are saved in the <code>.cache</code> folder next to the app as well as in the browser. They stay after a port change, after you clear the browser data and in the separate results window. <b>Save settings file...</b> and <b>Load settings file...</b> in step 1 also let you keep a copy of the settings in a file.</li>
+      <li><b>Compare two folders.</b> After a scan, click <b>Compare two folders...</b> at the top of the Duplicate groups tab. Pick two folders from step 1 and click <b>Compare</b>. The window shows files that are the same in both folders, files with different content, files missing in B and files only in B. Files are matched by their path inside each folder. Nothing changes on disk.</li>
+      <li><b>Similar photos.</b> In the Near-identical tab, click <b>Similar photos...</b> to find photos that look the same but have different bytes, size or name (for example a resized or recompressed picture). The app makes a small fingerprint of each image and groups photos with a close fingerprint. These are suggestions only: similar photos can be different pictures, so check them by eye with the thumbnails first. The largest photo in each group is marked Keep. Tick the others and click <b>Remove ticked...</b>; the usual confirmation window asks first.</li>
+      <li><b>Large folder warning and online-only files.</b> Before a scan, the app warns when a folder in step 1 is a whole drive, a network folder or a Windows system folder, because a scan can take a long time and touch many files. Files that OneDrive keeps online only (not downloaded to this computer yet) are skipped and listed in the summary, so the scan does not download them. Turn on <b>Always keep on this device</b> in OneDrive to scan them.</li>
+      <li><b>Scheduled scan notification.</b> When a scheduled scan finishes with no window open (background mode), Windows shows a notification with the counts. When the app window is open, a note appears at the bottom with the counts: click it to open the summary. Click the schedule name in step 1 or <b>Summary</b> in the Schedules window at any time to read a summary.</li>
+      <li><b>Keyboard.</b> Press <b>/</b> to jump to the search box of the open tab. In the group lists, press Enter or Space to open the group that has the focus. Press Esc to close a menu or window. The <b>Copies in 2+ folders only</b> box in the Duplicate groups tab hides groups whose copies are all in one folder.</li>
+      <li><b>Time log.</b> Click <b>Time log</b> next to the Scan button to see when each process started and finished: Scan, Move to quarantine, Send to Recycle Bin, Permanent delete, Remove empty folders, Merge folders, Sort files, Undo and Export report. Each row shows the start time, finish time, time taken and the result. While a scan runs, the progress area shows the scan start time and a timer that counts up. The results window shows the same line, and after the scan it shows the start time, end time and time taken. The line above the results also shows the start time, end time and time taken. Merge, Sort and Undo windows show their own start and finish times. The last 50 processes are saved with your settings.</li>
+      <li><b>Sort a table.</b> In the <b>All files</b> tab and in a duplicate group table, click a column header to sort the rows by that column: for example <b>File extension</b>, <b>Size</b>, <b>Date created</b> or <b>Date modified</b>. Click the same header again to reverse the order. The arrow in the header shows the column and the order. Sorting changes only the view, not the files. Right-click a column header to add or hide columns.</li>
+      <li><b>Sort the group lists.</b> In the <b>Duplicates</b> tab, in <b>Near-identical</b>, and in the results window, pick <b>Sort groups: file extension</b>, <b>Sort groups: date modified</b> or <b>Sort groups: size</b>. Click the small arrow button next to it to switch between ascending and descending. File extension starts A to Z, date starts with the newest group and size starts with the largest group. <b>Scan order</b> puts the list back in the order the scan found the groups. Sorting changes only the list order, not the files.</li>
       <li><b>Scan for a quality.</b> In the <b>All files</b> tab, use the quality list (480p, 720p, 1080p, 1440p, 4K, 8K) to show only files of that quality. You can also type a quality like <code>1080p</code> in the search box.</li>
       <li><b>Filter by file size.</b> In the <b>All files</b> tab, use the size list to show only files of one size: Extra large (over 1 GB), Large (over 500 MB), Medium (over 200 MB), Small (over 1 MB) or Extra small (under 1 MB). The filters work together with the search box, the type list and the quality list.</li>
     </ol>
@@ -575,8 +784,239 @@
   </div>
 </div>
 
+<!-- Export undo list -->
+<dialog id="undoExportDlg" class="dlg" aria-labelledby="undoExportTitle">
+  <div class="dlg-head">
+    <h2 id="undoExportTitle">Export undo list</h2>
+    <button class="x" data-close="undoExportDlg" aria-label="Close">&times;</button>
+  </div>
+  <div class="dlg-body">
+    <p class="hint" style="margin-top:0">Save a list of the last action as a small <code>.json</code> file. Keep the file safe. Later, use <b>Load undo list...</b> to move the files back to their old folders. The file holds the old path and the new path of each file. It does not hold file content.</p>
+    <div class="field">
+      <label for="undoExportFolder">Folder for the undo list</label>
+      <div class="path-row">
+        <input id="undoExportFolder" class="input" type="text" spellcheck="false" placeholder="For example C:\Users\You\Documents">
+        <button id="btnBrowseUndoExport" class="btn outline" type="button">Browse...</button>
+      </div>
+    </div>
+    <div class="field">
+      <label for="undoExportName">File name (without extension)</label>
+      <input id="undoExportName" class="input" type="text" maxlength="80" spellcheck="false" placeholder="undo-list">
+    </div>
+    <p class="hint" id="undoExportHint"></p>
+  </div>
+  <div class="dlg-foot">
+    <button class="btn ghost" data-close="undoExportDlg">Cancel</button>
+    <button id="undoExportGo" class="btn primary">Save undo list</button>
+  </div>
+</dialog>
+
+<!-- Load undo list -->
+<dialog id="undoLoadDlg" class="dlg wide" aria-labelledby="undoLoadTitle">
+  <div class="dlg-head">
+    <h2 id="undoLoadTitle">Undo from a saved list</h2>
+    <button class="x" data-close="undoLoadDlg" aria-label="Close">&times;</button>
+  </div>
+  <div id="undoLoadBody" class="dlg-body"></div>
+  <div class="dlg-foot">
+    <button class="btn ghost" data-close="undoLoadDlg">Cancel</button>
+    <button id="undoLoadGo" class="btn primary">Restore files</button>
+  </div>
+</dialog>
+
+<!-- Save profile -->
+<dialog id="profileDlg" class="dlg" aria-labelledby="profileTitle">
+  <div class="dlg-head">
+    <h2 id="profileTitle">Save scan profile</h2>
+    <button class="x" data-close="profileDlg" aria-label="Close">&times;</button>
+  </div>
+  <div class="dlg-body">
+    <div class="field">
+      <label for="profileName">Profile name</label>
+      <input id="profileName" class="input" type="text" maxlength="60" spellcheck="false" placeholder="For example: Videos on D drive">
+    </div>
+    <p class="hint" id="profileSummary"></p>
+    <p class="hint">A profile saves the folders in step 1, Include subfolders, the file types, the exclusions, the keep rule and the per-type rules. Your saved profile is stored with your settings next to the app and in this browser.</p>
+  </div>
+  <div class="dlg-foot">
+    <button class="btn ghost" data-close="profileDlg">Cancel</button>
+    <button id="profileSaveGo" class="btn primary">Save profile</button>
+  </div>
+</dialog>
+
+<!-- Scheduled scans -->
+<dialog id="scheduleDlg" class="dlg wide" aria-labelledby="scheduleTitle">
+  <div class="dlg-head">
+    <h2 id="scheduleTitle">Scheduled scans</h2>
+    <button class="x" data-close="scheduleDlg" aria-label="Close">&times;</button>
+  </div>
+  <div class="dlg-body">
+    <p class="hint" style="margin-top:0">A scheduled scan runs by itself on a timer while the app window is open, and it can also keep running in background mode (see the setting below). It only looks for duplicates and corrupted files: it does not move or delete files. After each run the app shows a short note, keeps the last 30 run summaries, and saves each summary as an <code>.html</code> file in <code>logs\summaries</code> next to the app. A summary lists the corrupted files found in that scan. Click <b>Quarantine corrupted files</b> in the summary to move them to the quarantine folder after you confirm.</p>
+    <div id="scheduleTableWrap"></div>
+    <div class="field">
+      <label for="scheduleName">Name</label>
+      <input id="scheduleName" class="input" type="text" maxlength="60" spellcheck="false" placeholder="For example: Videos every day">
+    </div>
+    <div class="row wrap" style="margin-top:12px">
+      <label class="muted" for="scheduleEvery">Repeat:</label>
+      <select id="scheduleEvery" class="input select" title="How often the scan runs">
+        <option value="15">Every 15 minutes</option>
+        <option value="30">Every 30 minutes</option>
+        <option value="60">Every hour</option>
+        <option value="360">Every 6 hours</option>
+        <option value="1440" selected>Every day</option>
+        <option value="10080">Every week</option>
+      </select>
+      <label class="muted" for="scheduleSource">Scan:</label>
+      <select id="scheduleSource" class="input select" title="Which folders and settings the scan uses"></select>
+    </div>
+    <p class="hint" id="scheduleHint"></p>
+    <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+      <label class="check"><input id="bgSchedules" type="checkbox"> Keep scheduled scans running after I close the app window</label>
+      <p class="hint">When this is on, the app keeps running with no window and runs your schedules. Start Duplicate File Finder again to open the app window. Use <b>Stop background app</b> to end it.</p>
+      <div class="row wrap">
+        <span class="muted" id="bgStatus"></span>
+        <button id="btnStopBackground" class="btn danger-outline small" type="button" hidden>Stop background app</button>
+      </div>
+    </div>
+  </div>
+  <div class="dlg-foot">
+    <button id="scheduleCancelEdit" class="btn ghost" type="button" hidden>Cancel edit</button>
+    <button class="btn ghost" data-close="scheduleDlg">Close</button>
+    <button id="scheduleSaveGo" class="btn primary" type="button">Add schedule</button>
+  </div>
+</dialog>
+
+<!-- Summary of a scheduled scan -->
+<dialog id="summaryDlg" class="dlg wide" aria-labelledby="summaryTitle">
+  <div class="dlg-head">
+    <h2 id="summaryTitle">Scheduled scan summary</h2>
+    <button class="x" data-close="summaryDlg" aria-label="Close">&times;</button>
+  </div>
+  <div id="summaryBody" class="dlg-body"></div>
+  <div class="dlg-foot">
+    <button class="btn primary" data-close="summaryDlg">Close</button>
+  </div>
+</dialog>
+
+<!-- Check for updates -->
+<dialog id="updateDlg" class="dlg" aria-labelledby="updateTitle">
+  <div class="dlg-head">
+    <h2 id="updateTitle">Check for updates</h2>
+    <button class="x" data-close="updateDlg" aria-label="Close">&times;</button>
+  </div>
+  <div id="updateBody" class="dlg-body"></div>
+  <div class="dlg-foot">
+    <button id="updateInstall" class="btn primary" type="button" hidden>Download and install update</button>
+    <button id="updateOpen" class="btn primary" type="button" hidden>Open download page</button>
+    <button id="updateAgain" class="btn outline" type="button">Check again</button>
+    <button class="btn ghost" data-close="updateDlg">Close</button>
+  </div>
+</dialog>
+
+<!-- Files that changed after the scan -->
+<dialog id="changedDlg" class="dlg" aria-labelledby="changedTitle">
+  <div class="dlg-head">
+    <h2 id="changedTitle">Files changed after the scan</h2>
+    <button class="x" data-close="changedDlg" aria-label="Close">&times;</button>
+  </div>
+  <div id="changedBody" class="dlg-body"></div>
+  <div class="dlg-foot">
+    <button class="btn ghost" data-close="changedDlg" type="button">Close</button>
+    <button id="btnChangedScan" class="btn outline" type="button">Scan again</button>
+    <button id="btnChangedGo" class="btn danger" type="button">Remove anyway</button>
+  </div>
+</dialog>
+
+<!-- Removing every copy of a group -->
+<dialog id="lastCopyDlg" class="dlg" aria-labelledby="lastCopyTitle">
+  <div class="dlg-head">
+    <h2 id="lastCopyTitle">This removes every copy of a group</h2>
+    <button class="x" data-close="lastCopyDlg" aria-label="Close">&times;</button>
+  </div>
+  <div id="lastCopyBody" class="dlg-body"></div>
+  <div class="dlg-foot">
+    <button id="btnLastCopyCancel" class="btn primary" type="button">Keep one copy</button>
+    <button id="btnLastCopyGo" class="btn danger-outline" type="button">Remove all copies anyway</button>
+  </div>
+</dialog>
+
+<!-- Duplicate folders -->
+<dialog id="dupFoldersDlg" class="dlg wide" aria-labelledby="dupFoldersTitle">
+  <div class="dlg-head">
+    <h2 id="dupFoldersTitle">Duplicate folders</h2>
+    <button class="x" data-close="dupFoldersDlg" aria-label="Close">&times;</button>
+  </div>
+  <div id="dupFoldersBody" class="dlg-body"></div>
+  <div class="dlg-foot">
+    <button class="btn ghost" data-close="dupFoldersDlg" type="button">Close</button>
+  </div>
+</dialog>
+
+<!-- Empty files -->
+<dialog id="emptyFilesDlg" class="dlg wide" aria-labelledby="emptyFilesTitle">
+  <div class="dlg-head">
+    <h2 id="emptyFilesTitle">Empty files (0 bytes)</h2>
+    <button class="x" data-close="emptyFilesDlg" aria-label="Close">&times;</button>
+  </div>
+  <div id="emptyFilesBody" class="dlg-body"></div>
+  <div class="dlg-foot">
+    <button id="btnEmptyRemove" class="btn danger" type="button">Remove ticked...</button>
+    <button class="btn ghost" data-close="emptyFilesDlg" type="button">Close</button>
+  </div>
+</dialog>
+
+<!-- Compare two folders -->
+<dialog id="compareFoldersDlg" class="dlg wide" aria-labelledby="compareFoldersTitle">
+  <div class="dlg-head">
+    <h2 id="compareFoldersTitle">Compare two folders</h2>
+    <button class="x" data-close="compareFoldersDlg" aria-label="Close">&times;</button>
+  </div>
+  <div class="dlg-body">
+    <p class="hint" style="margin-top:0">Compare the scanned files of two folders, for example a folder and its backup. Files are matched by their path inside each folder. Nothing changes on disk.</p>
+    <div class="row wrap">
+      <label class="muted" for="cmpFolderA">Folder A</label>
+      <select id="cmpFolderA" class="input select" style="max-width:320px" aria-label="Folder A"></select>
+      <label class="muted" for="cmpFolderB">Folder B</label>
+      <select id="cmpFolderB" class="input select" style="max-width:320px" aria-label="Folder B"></select>
+      <button id="btnCmpFoldersRun" class="btn primary small" type="button">Compare</button>
+    </div>
+    <label class="check" style="margin:8px 0"><input type="checkbox" id="chkCmpShowSame"> Show files that are the same</label>
+    <div id="cmpFoldersBody" class="dlg-body" style="padding:0"></div>
+  </div>
+  <div class="dlg-foot">
+    <button class="btn ghost" data-close="compareFoldersDlg" type="button">Close</button>
+  </div>
+</dialog>
+
+<!-- Similar photos -->
+<dialog id="similarPhotosDlg" class="dlg wide" aria-labelledby="similarPhotosTitle">
+  <div class="dlg-head">
+    <h2 id="similarPhotosTitle">Similar photos</h2>
+    <button class="x" data-close="similarPhotosDlg" aria-label="Close">&times;</button>
+  </div>
+  <div id="similarPhotosBody" class="dlg-body"></div>
+  <div class="dlg-foot">
+    <button class="btn danger" id="btnSimilarRemove" type="button" disabled>Remove ticked...</button>
+    <button class="btn ghost" data-close="similarPhotosDlg" type="button">Close</button>
+  </div>
+</dialog>
+
+<!-- Scan warning for whole drives and system folders -->
+<dialog id="scanWarnDlg" class="dlg" aria-labelledby="scanWarnTitle">
+  <div class="dlg-head">
+    <h2 id="scanWarnTitle">Scan a large or special folder?</h2>
+    <button class="x" data-close="scanWarnDlg" aria-label="Close">&times;</button>
+  </div>
+  <div id="scanWarnBody" class="dlg-body"></div>
+  <div class="dlg-foot">
+    <button class="btn ghost" id="btnScanWarnCancel" type="button">Cancel</button>
+    <button class="btn primary" id="btnScanWarnGo" type="button">Scan anyway</button>
+  </div>
+</dialog>
+
 <div id="colMenu" class="col-menu" hidden></div>
-<div id="toast" class="toast" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="/app.js"></script>
 </body>
 </html>

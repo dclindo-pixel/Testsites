@@ -14,6 +14,7 @@
 // Needs: internet (first run downloads node.exe, esbuild and postject).
 //
 // Optional signing settings (see README.md, "Sign the app"):
+//   DEDUPER_SIGN_DLIB + DEDUPER_SIGN_METADATA  Azure Trusted Signing (dlib and metadata.json)
 //   DEDUPER_SIGN_PFX + DEDUPER_SIGN_PASSWORD  sign with a .pfx file
 //   DEDUPER_SIGN_THUMBPRINT                   sign with a cert in the Windows store (USB token)
 //   DEDUPER_SIGN_SUBJECT                      sign with a cert in the Windows store, by name
@@ -21,6 +22,7 @@
 //   SIGNTOOL                                  full path of signtool.exe, if it is not on PATH
 
 import fs from "node:fs";
+import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
@@ -86,18 +88,29 @@ function findSigntool() {
 
 /** Sign the built .exe if a certificate is configured. Prints why it skipped otherwise. */
 function signExe(exePath, quiet = false) {
+  const dlib = (process.env.DEDUPER_SIGN_DLIB || "").trim();
+  const metadata = (process.env.DEDUPER_SIGN_METADATA || "").trim();
+  const azure = !!(dlib || metadata);
   const pfx = (process.env.DEDUPER_SIGN_PFX || "").trim();
   const password = process.env.DEDUPER_SIGN_PASSWORD || "";
   const thumbprint = (process.env.DEDUPER_SIGN_THUMBPRINT || "").replace(/\s+/g, "");
   const subject = (process.env.DEDUPER_SIGN_SUBJECT || "").trim();
-  const timestampUrl = (process.env.DEDUPER_SIGN_TS || "http://timestamp.digicert.com").trim();
+  // Azure Trusted Signing has its own timestamp server. Use the default one
+  // for the other certificate paths, unless DEDUPER_SIGN_TS is set.
+  const tsSet = !!(process.env.DEDUPER_SIGN_TS || "").trim();
+  const timestampUrl = (tsSet ? process.env.DEDUPER_SIGN_TS : (azure ? "http://timestamp.acs.microsoft.com" : "http://timestamp.digicert.com")).trim();
 
-  if (!pfx && !thumbprint && !subject) {
+  if (!azure && !pfx && !thumbprint && !subject) {
     if (!quiet) {
       console.log("Signing: skipped. No certificate settings found, so the .exe is unsigned.");
-      console.log("  To sign: set DEDUPER_SIGN_PFX + DEDUPER_SIGN_PASSWORD, or DEDUPER_SIGN_THUMBPRINT (see README.md).");
+      console.log("  To sign: set DEDUPER_SIGN_DLIB + DEDUPER_SIGN_METADATA (Azure Trusted Signing),");
+      console.log("  or DEDUPER_SIGN_PFX + DEDUPER_SIGN_PASSWORD, or DEDUPER_SIGN_THUMBPRINT (see README.md).");
     }
     return;
+  }
+  if (azure && (!dlib || !metadata)) {
+    throw new Error("Azure Trusted Signing needs both DEDUPER_SIGN_DLIB and DEDUPER_SIGN_METADATA. " +
+      "Set both paths to the files from your Azure Trusted Signing setup, or clear both to use another signing way.");
   }
 
   const signtool = findSigntool();
@@ -111,7 +124,12 @@ function signExe(exePath, quiet = false) {
   // The password is passed as an argument, so it is never printed here.
   const args = ["sign", "/fd", "sha256", "/tr", timestampUrl, "/td", "sha256"];
   let how;
-  if (pfx) {
+  if (azure) {
+    if (!fs.existsSync(dlib)) throw new Error("Azure Trusted Signing dlib not found: " + dlib + " (DEDUPER_SIGN_DLIB)");
+    if (!fs.existsSync(metadata)) throw new Error("Azure Trusted Signing metadata file not found: " + metadata + " (DEDUPER_SIGN_METADATA)");
+    args.push("/dlib", dlib, "/dmdf", metadata);
+    how = "Azure Trusted Signing, metadata file " + metadata;
+  } else if (pfx) {
     if (!fs.existsSync(pfx)) throw new Error("Certificate file not found: " + pfx + " (DEDUPER_SIGN_PFX)");
     if (!password) throw new Error("DEDUPER_SIGN_PFX is set, but DEDUPER_SIGN_PASSWORD is empty. Set the .pfx password in a secret.");
     args.push("/f", pfx, "/p", password);
@@ -189,9 +207,14 @@ async function main() {
 
   // 1. Page files, built into the program as text.
   const assets = {};
+  const BINARY_ASSETS = new Set([".png", ".ico", ".jpg", ".jpeg", ".gif", ".webp", ".woff", ".woff2"]);
   for (const name of fs.readdirSync(PUBLIC_DIR)) {
     const full = path.join(PUBLIC_DIR, name);
-    if (fs.statSync(full).isFile()) assets["/" + name] = fs.readFileSync(full, "utf8");
+    if (!fs.statSync(full).isFile()) continue;
+    // Text files go in as plain text; images go in as base64, so the bytes stay exact.
+    assets["/" + name] = BINARY_ASSETS.has(path.extname(name).toLowerCase())
+      ? "BASE64:" + fs.readFileSync(full).toString("base64")
+      : fs.readFileSync(full, "utf8");
   }
   console.log("Page files:", Object.keys(assets).join(", "));
 
@@ -243,6 +266,19 @@ async function main() {
   if (setupExe) {
     signExe(setupExe, true);
     console.log("Setup .exe:", setupExe, (fs.statSync(setupExe).size / 1048576).toFixed(1) + " MB");
+    // Keep the SHA-256 in version.json in step with the new setup .exe, so the
+    // app's Download and install update accepts the file.
+    const versionFile = path.join(APP_DIR, "version.json");
+    if (fs.existsSync(versionFile)) {
+      try {
+        const doc = JSON.parse(fs.readFileSync(versionFile, "utf8"));
+        doc.sha256 = crypto.createHash("sha256").update(fs.readFileSync(setupExe)).digest("hex");
+        fs.writeFileSync(versionFile, JSON.stringify(doc, null, 2) + "\n");
+        console.log("version.json: sha256 updated to", doc.sha256);
+      } catch (err) {
+        console.warn("version.json was not updated:", err.message);
+      }
+    }
   }
 }
 

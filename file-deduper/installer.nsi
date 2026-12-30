@@ -14,7 +14,7 @@ SetCompressor /SOLID lzma
 
 !define APP_NAME "Duplicate File Finder"
 !define APP_EXE "DuplicateFileFinder.exe"
-!define APP_VERSION "1.0.0.0"
+!define APP_VERSION "1.6.1.0"
 !define APP_KEY "DuplicateFileFinder"
 
 Name "${APP_NAME} Setup"
@@ -30,8 +30,8 @@ ShowUninstDetails show
 VIProductVersion "${APP_VERSION}"
 VIAddVersionKey "ProductName" "${APP_NAME}"
 VIAddVersionKey "FileDescription" "${APP_NAME} Setup"
-VIAddVersionKey "FileVersion" "1.0.0"
-VIAddVersionKey "ProductVersion" "1.0.0"
+VIAddVersionKey "FileVersion" "1.6.1"
+VIAddVersionKey "ProductVersion" "1.6.1"
 VIAddVersionKey "LegalCopyright" ""
 
 !define MUI_ABORTWARNING
@@ -67,10 +67,18 @@ Section "Install" SecInstall
   ; Send to shortcut: right-click a folder > Show more options > Send to > Duplicate File Finder.
   CreateShortCut "$APPDATA\Microsoft\Windows\SendTo\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0 SW_SHOWNORMAL "" "Add this folder to ${APP_NAME}"
 
+  ; Explorer folder menu: right-click a folder > Find duplicates with Duplicate File Finder.
+  WriteRegStr HKCU "Software\Classes\Directory\shell\DuplicateFileFinder" "" "Find duplicates with ${APP_NAME}"
+  WriteRegStr HKCU "Software\Classes\Directory\shell\DuplicateFileFinder" "Icon" "$INSTDIR\${APP_EXE},0"
+  WriteRegStr HKCU "Software\Classes\Directory\shell\DuplicateFileFinder\command" "" '"$INSTDIR\${APP_EXE}" "%1"'
+
+  ; Startup shortcut (minimized, background): scheduled scans run with no app window.
+  CreateShortCut "$APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\${APP_NAME} Background.lnk" "$INSTDIR\${APP_EXE}" "--background" "$INSTDIR\${APP_EXE}" 0 SW_SHOWMINIMIZED "" "Run scheduled scans with no app window"
+
   ; Entry in Settings > Apps (Installed apps) for uninstall.
   WriteRegStr HKCU "Software\${APP_KEY}" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_KEY}" "DisplayName" "${APP_NAME}"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_KEY}" "DisplayVersion" "1.0.0"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_KEY}" "DisplayVersion" "1.6.1"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_KEY}" "Publisher" "${APP_NAME}"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_KEY}" "DisplayIcon" "$INSTDIR\${APP_EXE}"
@@ -88,6 +96,8 @@ Section "Uninstall"
   RMDir "$SMPROGRAMS\${APP_NAME}"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_KEY}"
   DeleteRegKey HKCU "Software\${APP_KEY}"
+  Delete "$APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\${APP_NAME} Background.lnk"
+  DeleteRegKey HKCU "Software\Classes\Directory\shell\DuplicateFileFinder"
   ; Removes the app, the logs folder and the uninstaller itself.
   RMDir /r "$INSTDIR"
 SectionEnd

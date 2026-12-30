@@ -11,6 +11,6 @@ if errorlevel 1 (
 )
 
 echo Starting Duplicate File Finder...
-echo Keep this window open while you use the app. Close it to stop the app.
+echo Keep this window open while you use the app.
+echo Close the app window to stop the app. This window closes too.
 node server.mjs --open
-pause

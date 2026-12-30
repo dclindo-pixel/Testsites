@@ -1,0 +1,7 @@
+{
+  "version": "1.6.1",
+  "notes": "Version 1.6.1 lets the app download and install updates itself. The update file now works, so Check for updates can find this version and Download and install update can fetch it, check its SHA-256 and start the installer. Other changes in 1.6.x: settings are saved next to the app, Compare two folders, a copies-in-2+-folders filter, Similar photos in Near-identical, online-only OneDrive and cloud files are skipped in scans, a Windows notification and in-app message when a scheduled scan finishes, a warning before a scan of a whole drive or system folder, keyboard and screen reader improvements, and the installer shows the correct version and mentions its Startup shortcut.",
+  "publishedAt": "2026-12-30",
+  "download": "https://github.com/dclindo-pixel/Testsites/raw/main/file-deduper/dist/DuplicateFileFinderSetup.exe",
+  "sha256": "4f82e68b8597d1a557e56eab8274fb01b66e7a8adb09ff60595b3bbba841c73c"
+}

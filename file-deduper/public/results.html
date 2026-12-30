@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Duplicate results</title>
+<meta name="application-name" content="Duplicate File Finder">
+<meta name="theme-color" content="#0e1320">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="results-window">
+<header class="results-top">
+  <div style="min-width:0">
+    <h1 id="resTitle">Duplicate results</h1>
+    <p class="sub" id="resSub">This window stays open after the scan. Keep it next to the app window.</p>
+    <p class="sub" id="resClock"></p>
+  </div>
+  <div class="results-actions">
+    <select id="resSortBy" class="input select" title="Sort the duplicate groups by file extension, date modified or size">
+      <option value="">Sort groups: scan order</option>
+      <option value="ext">Sort groups: file extension</option>
+      <option value="date">Sort groups: date modified</option>
+      <option value="size">Sort groups: size</option>
+    </select>
+    <button id="resSortDir" class="btn outline small" type="button" title="Switch between ascending and descending" aria-label="Switch the group sort order">&#9660;</button>
+    <span id="resInfo" class="muted"></span>
+    <button id="resStop" class="btn danger-outline" type="button" hidden>Stop scan</button>
+    <button id="resDone" class="btn primary" type="button" title="Close this window. Ticked files stay selected in the All files tab.">Done</button>
+  </div>
+</header>
+<main class="results-main">
+  <div id="resBody" class="dlg-body"></div>
+</main>
+<script src="/results.js"></script>
+</body>
+</html>

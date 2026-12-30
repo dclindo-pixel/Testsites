@@ -589,6 +589,7 @@ function textStats(buf) {
  * Returns {} when nothing can be read.
  */
 export function analyzeFile(filePath, ext, size) {
+  if (process.platform === "win32" && /^[A-Za-z]:/.test(filePath) && !filePath.startsWith("\\\\?\\")) filePath = "\\\\?\\" + filePath;
   const e = ext.toLowerCase();
   const cat = categoryOf(e);
   const info = {};

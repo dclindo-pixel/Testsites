@@ -1,5 +1,8 @@
 node_modules/
 dist/
+!file-deduper/dist/
+file-deduper/dist/*
+!file-deduper/dist/DuplicateFileFinderSetup.exe
 .wrangler/
 .secrets/
 file-deduper/logs/
