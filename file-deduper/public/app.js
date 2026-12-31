@@ -96,6 +96,8 @@ const state = {
   files: [],
   fileMap: new Map(),
   groups: [],
+  // Group lookup by id, so a scan event does not search the whole group list.
+  groupById: new Map(),
   keepers: new Map(),
   nearGroups: [],
   nearKeepers: new Map(),
@@ -146,6 +148,8 @@ const state = {
   // Groups the user collapsed in the live results window or dialog (group ids).
   collapsedGroups: new Set(),
   checked: new Set(),
+  // Files removed while a scan is running. New scan events must not add them again.
+  removedIds: new Set(),
   scanning: false,
   abort: null,
   // Time the current or last scan finished (ms). Null while scanning.
@@ -1373,6 +1377,14 @@ function liveScanTitle() {
   return base + corruptPart;
 }
 
+// Long lists are cut while the scan runs and after it, so a big scan cannot
+// freeze the window. The scan counts and saved results stay complete.
+const LIVE_RUNNING_LIMIT = 50;
+const LIVE_FINISHED_LIMIT = 500;
+const CORRUPT_ROWS_LIMIT = 500;
+const FILE_ROWS_LIMIT = 500;
+const GROUP_LIST_LIMIT = 1000;
+
 // Corrupted files in the live window, with the same count and list as the main tab.
 function corruptLiveHtml() {
   const list = state.corruptFiles || [];
@@ -1382,14 +1394,18 @@ function corruptLiveHtml() {
       ? "No corrupted files found so far."
       : "No corrupted files found. The checked files look valid."}</p></div>`;
   }
+  const shown = list.slice(0, CORRUPT_ROWS_LIMIT);
+  const more = list.length > shown.length
+    ? `<p class="hint" style="margin:6px 0 0">Showing the first ${fmtCount(shown.length)} of ${fmtCount(list.length)} corrupted files.</p>`
+    : "";
   return `<div class="live-group live-corrupt">${head}<div class="table-scroll"><table class="data"><thead><tr>
     <th>File</th><th>Size</th><th>Type</th><th>Problem</th>
-  </tr></thead><tbody>${list.map((f) => `<tr>
+  </tr></thead><tbody>${shown.map((f) => `<tr>
     <td class="path" title="${esc(f.path || "")}">${esc(f.path || f.name)}</td>
     <td class="num">${esc(f.sizeText || fmtSize(f.size || 0))}</td>
     <td>${esc(f.type || "")}</td>
     <td>${esc(f.reason || "This file looks damaged.")}</td>
-  </tr>`).join("")}</tbody></table></div></div>`;
+  </tr>`).join("")}</tbody></table></div>${more}</div>`;
 }
 
 // Body of the live duplicates window (also sent to the separate results window).
@@ -1408,7 +1424,13 @@ function liveBodyHtml() {
       ? `<p class="hint" style="margin-top:0"><b>Scan failed:</b> ${esc(state.liveError || "Unknown error")}. The groups below were found before the failure.</p>`
       : "";
     // The ticked files come from state.checked, so a new group can be drawn at once.
-    html = `${failNote}<p class="hint" style="margin-top:0">Duplicate groups appear here as soon as the scan finds them. Tick the copies you want to remove. The ticked files stay selected in the <b>All files</b> tab when the scan ends. Nothing is removed until you confirm. <b>Click a group header</b> to collapse or expand that group. <b>Right-click a column header</b> in the app window to add or hide columns.</p>${sortGroupArray(groups, state.liveListSort, liveGroupKeeper).map(liveGroupHtml).join("")}`;
+    const sorted = sortGroupArray(groups, state.liveListSort, liveGroupKeeper);
+    const cap = scanning ? LIVE_RUNNING_LIMIT : LIVE_FINISHED_LIMIT;
+    const shown = sorted.length > cap ? sorted.slice(0, cap) : sorted;
+    const moreNote = sorted.length > shown.length
+      ? `<p class="hint" style="margin-top:0">Showing the first ${fmtCount(shown.length)} of ${fmtCount(sorted.length)} duplicate groups. ${scanning ? "More groups show here when the scan ends." : "Use the search box in the Duplicates tab to find the others."}</p>`
+      : "";
+    html = `${failNote}${moreNote}<p class="hint" style="margin-top:0">Duplicate groups appear here as soon as the scan finds them. Tick the copies you want to remove. The ticked files stay selected in the <b>All files</b> tab when the scan ends. Nothing is removed until you confirm. <b>Click a group header</b> to collapse or expand that group. <b>Right-click a column header</b> in the app window to add or hide columns.</p>${shown.map(liveGroupHtml).join("")}`;
   }
   return html + corruptLiveHtml();
 }
@@ -1557,6 +1579,20 @@ function afterLiveWindowClosed() {
   }
 }
 
+// While a scan runs, many events arrive each second. Draw the live list at most
+// every LIVE_DRAW_MS, so the window stays quick when many groups are found.
+const LIVE_DRAW_MS = 800;
+let liveDrawTimer = null;
+
+function scheduleLive() {
+  if (liveDrawTimer) return;
+  liveDrawTimer = setTimeout(() => { liveDrawTimer = null; syncLive(); }, LIVE_DRAW_MS);
+}
+
+function cancelScheduledLive() {
+  if (liveDrawTimer) { clearTimeout(liveDrawTimer); liveDrawTimer = null; }
+}
+
 function syncLive() {
   if (liveUsingWindow && resultsWin && resultsWin.closed) {
     resultsWin = null;
@@ -1589,6 +1625,7 @@ function handleScanEvent(ev, ui) {
     case "warning": ui.warnings.push(ev.message); break;
     case "error": ui.error = ev.message; break;
     case "file":
+      if (state.removedIds.has(ev.file.id)) break;
       state.files.push(ev.file);
       state.fileMap.set(ev.file.id, ev.file);
       // The count is cosmetic while the scan runs: draw it now and then, not for every file.
@@ -1596,20 +1633,43 @@ function handleScanEvent(ev, ui) {
       break;
     case "group": {
       // A group can be sent again with the same id when another copy joins it.
-      const i = state.groups.findIndex((x) => x.id === ev.group.id);
-      if (i >= 0) state.groups[i] = ev.group; else state.groups.push(ev.group);
+      // Files removed during the scan are left out.
+      const paths = (ev.group.paths || []).filter((p) => !state.removedIds.has(p));
+      const existing = state.groupById.get(ev.group.id);
+      if (paths.length < 2) {
+        if (existing) {
+          state.groups.splice(state.groups.indexOf(existing), 1);
+          state.groupById.delete(ev.group.id);
+        }
+        updateLiveButton();
+        scheduleLive();
+        break;
+      }
+      const group = paths.length === ev.group.paths.length ? ev.group : { ...ev.group, paths };
+      if (existing) {
+        existing.size = group.size;
+        existing.category = group.category;
+        existing.paths = group.paths;
+      } else {
+        state.groups.push(group);
+        state.groupById.set(group.id, group);
+      }
       updateLiveButton();
-      syncLive();
+      scheduleLive();
       break;
     }
-    case "near-group": state.nearGroups.push(ev.group); break;
+    case "near-group": {
+      const paths = (ev.group.paths || []).filter((p) => !state.removedIds.has(p));
+      if (paths.length >= 2) state.nearGroups.push(paths.length === ev.group.paths.length ? ev.group : { ...ev.group, paths });
+      break;
+    }
     case "corrupt":
       if (ev.file && !state.corruptFiles.some((x) => x.path === ev.file.path)) {
         const f = { ...ev.file, id: ev.file.id || ev.file.path };
         state.corruptFiles.push(f);
         if (!state.fileMap.has(f.id)) state.fileMap.set(f.id, f);
         $("#tabCorruptCount").textContent = fmtCount(state.corruptFiles.length);
-        syncLive();
+        scheduleLive();
       }
       break;
     case "progress": updateProgress(ev); break;
@@ -1620,6 +1680,7 @@ function handleScanEvent(ev, ui) {
       $("#tabFileCount").textContent = fmtCount(state.files.length);
       // Same order as the results list: most wasted space first.
       state.groups.sort((a, b) => b.size * (b.paths.length - 1) - a.size * (a.paths.length - 1));
+      cancelScheduledLive();
       renderLiveScan();
       break;
   }
@@ -1647,9 +1708,11 @@ async function runScanNow() {
   state.liveOutcome = "";
   state.liveError = "";
   state.abort = new AbortController();
+  cancelScheduledLive();
   state.files = [];
   state.fileMap = new Map();
   state.groups = [];
+  state.groupById = new Map();
   state.emptyFiles = [];
   state.unreadable = [];
   state.keepers = new Map();
@@ -1659,6 +1722,7 @@ async function runScanNow() {
   state.corruptChecked = new Set();
   state.selectedNearId = null;
   state.checked = new Set();
+  state.removedIds = new Set();
   state.selectedGroupId = null;
   closeLiveScan();
   state.liveDismissed = false;
@@ -1716,6 +1780,7 @@ async function runScanNow() {
   } finally {
     state.scanning = false;
     state.abort = null;
+    cancelScheduledLive();
     stopScanClock();
     state.scanFinishedAt = Date.now();
     $("#btnScan").disabled = false;
@@ -1743,6 +1808,7 @@ async function runScanNow() {
     state.files = [];
     state.fileMap = new Map();
     state.groups = [];
+    state.groupById = new Map();
     state.checked = new Set();
     renderLiveScan();
     updateFileButtons();
@@ -1815,6 +1881,7 @@ async function loadSavedScan() {
   state.groups = (Array.isArray(saved.groups) ? saved.groups : [])
     .map((g) => ({ ...g, paths: (g.paths || []).filter((p) => state.fileMap.has(p)) }))
     .filter((g) => g.paths.length > 1);
+  state.groupById = new Map(state.groups.map((g) => [g.id, g]));
   state.nearGroups = (Array.isArray(saved.nearGroups) ? saved.nearGroups : [])
     .map((g) => ({ ...g, paths: (g.paths || []).filter((p) => state.fileMap.has(p)) }))
     .filter((g) => g.paths.length > 1);
@@ -1914,7 +1981,9 @@ function renderGroupList() {
     list.innerHTML = `<div class="group-empty">No duplicate group matches your search.</div>`;
     return;
   }
-  list.innerHTML = sortGroupArray(groups, state.listSort, mainGroupKeeper).map((g) => {
+  const sorted = sortGroupArray(groups, state.listSort, mainGroupKeeper);
+  const shown = sorted.length > GROUP_LIST_LIMIT ? sorted.slice(0, GROUP_LIST_LIMIT) : sorted;
+  list.innerHTML = shown.map((g) => {
     const files = g.paths.map((p) => state.fileMap.get(p)).filter(Boolean);
     if (!files.length) return "";
     const keeper = state.fileMap.get(state.keepers.get(g.id)) || files[0];
@@ -1928,7 +1997,9 @@ function renderGroupList() {
         <div class="free">${esc(fmtSize(keeper.size * extra))} can be freed</div>
       </div>
     </div>`;
-  }).join("");
+  }).join("") + (sorted.length > shown.length
+    ? `<div class="hint" style="padding:8px 10px">Showing the first ${fmtCount(shown.length)} of ${fmtCount(sorted.length)} groups. Use the search box to find others.</div>`
+    : "");
 }
 
 function renderGroupDetail() {
@@ -2226,8 +2297,11 @@ function renderFilesTable() {
   if (fsort.key) {
     rows = [...rows].sort((a, b) => compareByColumn(fsort, a, b) || a.path.localeCompare(b.path));
   }
-  visibleFileIds = rows.map((f) => f.id);
-  $("#filesHint").textContent = `${fmtCount(rows.length)} of ${fmtCount(state.files.length)} files shown. Tick files to compare them, or to remove them.`;
+  // Draw at most FILE_ROWS_LIMIT rows, so a scan with very many files stays quick.
+  const shownRows = rows.length > FILE_ROWS_LIMIT ? rows.slice(0, FILE_ROWS_LIMIT) : rows;
+  visibleFileIds = shownRows.map((f) => f.id);
+  const moreRows = rows.length > shownRows.length ? ` Only the first ${fmtCount(shownRows.length)} are listed. Search, filter or sort to see others.` : "";
+  $("#filesHint").textContent = `${fmtCount(shownRows.length)} of ${fmtCount(state.files.length)} files shown. Tick files to compare them, or to remove them.${moreRows}`;
 
   const cols = visibleColumns();
   wrap.innerHTML = `<table class="data"${tableWidthAttr("main", ["__check", ...cols.map((c) => c.key)])}>
@@ -2238,7 +2312,7 @@ function renderFilesTable() {
       </tr>
     </thead>
     <tbody>
-      ${rows.map((f) => `
+      ${shownRows.map((f) => `
         <tr data-id="${esc(f.id)}" class="${state.checked.has(f.id) ? "kept" : ""}">
           <td class="radio-cell"><input type="checkbox" class="file-check" data-id="${esc(f.id)}" ${state.checked.has(f.id) ? "checked" : ""} aria-label="Tick ${esc(f.name)}"></td>
           ${cols.map((c) => columnCell(c.key, f, false)).join("")}
@@ -2248,9 +2322,9 @@ function renderFilesTable() {
 
   const all = $("#chkAllFiles", wrap);
   if (all) {
-    const checkedVisible = rows.filter((f) => state.checked.has(f.id)).length;
-    all.checked = rows.length > 0 && checkedVisible === rows.length;
-    all.indeterminate = checkedVisible > 0 && checkedVisible < rows.length;
+    const checkedVisible = shownRows.filter((f) => state.checked.has(f.id)).length;
+    all.checked = shownRows.length > 0 && checkedVisible === shownRows.length;
+    all.indeterminate = checkedVisible > 0 && checkedVisible < shownRows.length;
   }
   updateFileButtons();
 }
@@ -2303,12 +2377,13 @@ function renderCorruptList() {
     updateCorruptButtons();
     return;
   }
-  const ids = list.map(corruptFileId);
+  const shown = list.slice(0, CORRUPT_ROWS_LIMIT);
+  const ids = shown.map(corruptFileId);
   const checked = ids.filter((id) => state.corruptChecked.has(id)).length;
   wrap.innerHTML = `<div class="table-scroll"><table class="data"><thead><tr>
     <th class="radio-cell"><input type="checkbox" id="chkAllCorrupt" title="Select all corrupted files" aria-label="Select all corrupted files"></th>
     <th>File</th><th>Size</th><th>Type</th><th>Problem</th>
-  </tr></thead><tbody>${list.map((f) => {
+  </tr></thead><tbody>${shown.map((f) => {
     const id = corruptFileId(f);
     const on = state.corruptChecked.has(id);
     return `<tr data-id="${esc(id)}" class="${on ? "kept" : ""}">
@@ -2318,7 +2393,7 @@ function renderCorruptList() {
       <td>${esc(f.type || "")}</td>
       <td>${esc(f.reason || "This file looks damaged.")}</td>
     </tr>`;
-  }).join("")}</tbody></table></div>`;
+  }).join("")}</tbody></table></div>${list.length > shown.length ? `<p class="hint">Showing the first ${fmtCount(shown.length)} of ${fmtCount(list.length)} corrupted files.</p>` : ""}`;
   const all = $("#chkAllCorrupt", wrap);
   if (all) {
     all.checked = checked > 0 && checked === ids.length;
@@ -3182,10 +3257,12 @@ function applyRemoved(pathsSet) {
     state.fileMap.delete(p);
     state.checked.delete(p);
     state.corruptChecked.delete(p);
+    state.removedIds.add(p);
   }
   state.groups = state.groups
     .map((g) => ({ ...g, paths: g.paths.filter((p) => !pathsSet.has(p)) }))
     .filter((g) => g.paths.length > 1);
+  state.groupById = new Map(state.groups.map((g) => [g.id, g]));
   for (const g of state.groups) {
     if (!g.paths.includes(state.keepers.get(g.id))) state.keepers.delete(g.id);
   }
@@ -4158,6 +4235,7 @@ async function reloadScanFromServer() {
   state.files = [];
   state.fileMap = new Map();
   state.groups = [];
+  state.groupById = new Map();
   state.nearGroups = [];
   state.corruptFiles = [];
   state.checked = new Set();

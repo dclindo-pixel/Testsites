@@ -10,7 +10,7 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import { analyzeFile, categoryOf, typeLabel, qualityText, formatDuration, formatSize, resolutionInfo, TYPE_LABELS } from "./lib/metadata.mjs";
-import { walkFiles, hashFile, QUICK_WHOLE_MAX_BYTES, quarantineFiles, deleteFiles, recycleFiles, recycleBinAvailable, checkRecycleBin, repairShortcuts, restoreRecycledFiles, mergeFolders, findEmptyDirs, removeEmptyDirs, planUndo, applyUndo, planUndoAt, applyUndoAt, listActionHistory, writeUndoList, readUndoListFile, applyUndoList, listQuarantine, restoreQuarantine, deleteQuarantine, autoCleanQuarantine, findOnlineOnlyFiles, fsPath, fsErrText } from "./lib/actions.mjs";
+import { walkFiles, walkFilesAsync, hashFile, QUICK_WHOLE_MAX_BYTES, quarantineFiles, deleteFiles, recycleFiles, recycleBinAvailable, checkRecycleBin, repairShortcuts, restoreRecycledFiles, mergeFolders, findEmptyDirs, removeEmptyDirs, planUndo, applyUndo, planUndoAt, applyUndoAt, listActionHistory, writeUndoList, readUndoListFile, applyUndoList, listQuarantine, restoreQuarantine, deleteQuarantine, autoCleanQuarantine, findOnlineOnlyFiles, fsPath, fsErrText } from "./lib/actions.mjs";
 import { writeReport } from "./lib/report.mjs";
 import { notifyScheduledRun } from "./lib/notify.mjs";
 import { checkFileHealth, corruptEntry } from "./lib/integrity.mjs";
@@ -41,7 +41,7 @@ const RECYCLE_RECORDS_MAX = 500;
 const SETTINGS_FILE = path.join(CACHE_DIR, "settings.json");
 const BACKGROUND = process.argv.includes("--background");
 const SUMMARY_DIR = path.join(path.dirname(LOG_FILE), "summaries");
-const APP_VERSION = "1.6.1";
+const APP_VERSION = "1.6.4";
 // Where the app reads the newest version number. Change it with DEDUPER_UPDATE_URL.
 const UPDATE_URL = process.env.DEDUPER_UPDATE_URL || "https://raw.githubusercontent.com/dclindo-pixel/Testsites/main/file-deduper/version.json";
 const BASE_PORT = Number(process.env.DEDUPER_PORT || 8765);
@@ -227,6 +227,9 @@ function browse(rawPath, opts = {}) {
 // is still there after a page reload or an app restart.
 let lastScanState = null;
 let lastScanLoaded = false;
+// Paths the user removed while a scan is running. The running scan must not put
+// them back into its groups or its saved result.
+const removedDuringScan = new Set();
 
 function ensureLastScanLoaded() {
   if (lastScanLoaded) return lastScanState;
@@ -298,6 +301,7 @@ function stashRemovedScanPaths(st, gone) {
 function pruneLastScan(paths) {
   const gone = new Set(Array.isArray(paths) ? paths : []);
   if (!gone.size) return Promise.resolve();
+  for (const p of gone) removedDuringScan.add(p);
   const st = ensureLastScanLoaded();
   if (!st) return Promise.resolve();
   stashRemovedScanPaths(st, gone);
@@ -559,12 +563,15 @@ async function handleCorruptScan(req, res, body) {
   const exclude = { dirs: Array.isArray(body.excludeDirs) ? body.excludeDirs : [], files: Array.isArray(body.excludeFiles) ? body.excludeFiles : [] };
   let online = [];
   try { online = await findOnlineOnlyFiles(valid, includeSubfolders); } catch { online = []; }
-  const walked = walkFiles(valid, { includeSubfolders, allowed, exclude, onlineOnly: new Set(online) });
+  const walked = await walkFilesAsync(valid, { includeSubfolders, allowed, exclude, onlineOnly: new Set(online) });
   const corrupt = [];
-  for (const f of walked.files) {
+  for (let i = 0; i < walked.files.length; i++) {
+    const f = walked.files[i];
     const meta = buildMeta(f);
     const problem = checkFileHealth(f.path, f.ext, f.size, meta.info || {});
     if (problem) corrupt.push(corruptEntry(meta, problem));
+    // Let other requests in between files, so the window stays quick.
+    await new Promise((r) => setImmediate(r));
   }
   const finished = Date.now();
   return sendJson(res, 200, {
@@ -579,6 +586,7 @@ async function handleScan(req, res, body) {
   const send = (obj) => { try { if (!res.writableEnded) res.write(JSON.stringify(obj) + "\n"); } catch { cancelled = true; } };
   let cancelled = false;
   let hashCache = null;
+  removedDuringScan.clear();
   res.on("close", () => { cancelled = true; });
   res.on("error", () => { cancelled = true; });
   const started = Date.now();
@@ -607,7 +615,7 @@ async function handleScan(req, res, body) {
     };
     let online = [];
     try { online = await findOnlineOnlyFiles(valid, includeSubfolders); } catch { online = []; }
-    const walked = walkFiles(valid, { includeSubfolders, allowed, exclude, onlineOnly: new Set(online) });
+    const walked = await walkFilesAsync(valid, { includeSubfolders, allowed, exclude, onlineOnly: new Set(online) });
     const files = walked.files;
     const unreadable = walked.unreadable || [];
     const emptyFiles = walked.emptyFiles || [];
@@ -618,6 +626,7 @@ async function handleScan(req, res, body) {
     const corruptFiles = [];
     for (let i = 0; i < files.length; i++) {
       if (cancelled) return;
+      if (removedDuringScan.has(files[i].path)) continue;
       const meta = buildMeta(files[i]);
       const problem = checkFileHealth(files[i].path, files[i].ext, files[i].size, meta.info || {});
       if (problem) {
@@ -631,8 +640,9 @@ async function handleScan(req, res, body) {
       if (i % 5 === 0 || Date.now() - lastProgress > 120) {
         send({ type: "progress", phase: "metadata", done: i + 1, total: files.length, current: files[i].name, text: `Reading details ${i + 1} of ${files.length}: ${files[i].name}` });
         lastProgress = Date.now();
-        await new Promise((r) => setImmediate(r));
       }
+      // Let other requests in between files, so the window stays quick.
+      await new Promise((r) => setImmediate(r));
     }
 
     // Only files with the same size can be exact copies.
@@ -684,7 +694,7 @@ async function handleScan(req, res, body) {
               entry[key] = h;
               cacheMisses++;
             }
-            if (!cancelled) onResult(f, h);
+            if (!cancelled && !removedDuringScan.has(f.path)) onResult(f, h);
           } catch {
             // Unreadable file: skip it.
             delete hashCache[f.path];
@@ -734,7 +744,7 @@ async function handleScan(req, res, body) {
       // Send a group as soon as two copies have the same full hash, and again
       // when another copy joins it. The page replaces the group with the same id.
       // Hard links of one file are left out, so they are never offered for removal.
-      const gl = dedupeByFileId(fullGroups.get(h)).kept;
+      const gl = dedupeByFileId(fullGroups.get(h)).kept.filter((x) => !removedDuringScan.has(x.path));
       if (gl.length >= 2) {
         send({ type: "group", group: { id: h, size: gl[0].size, category: gl[0].category, paths: gl.map((x) => x.path).sort() } });
       }
@@ -747,7 +757,11 @@ async function handleScan(req, res, body) {
     });
     if (cancelled) return;
 
-    const exactGroups = new Map([...fullGroups, ...quickExact]);
+    const goneNow = (f) => removedDuringScan.has(f.path);
+    const exactGroups = new Map([...fullGroups, ...quickExact].map(([hash, list]) => [hash, list.filter((f) => !goneNow(f))]));
+    const keptMetas = metas.filter((f) => !goneNow(f));
+    const keptFiles = files.filter((f) => !goneNow(f));
+    const keptCorrupt = corruptFiles.filter((f) => !removedDuringScan.has(f.path || f.id));
     const groups = [];
     let extraCopies = 0;
     let wastedBytes = 0;
@@ -769,24 +783,26 @@ async function handleScan(req, res, body) {
 
     const exactHashByPath = new Map();
     for (const [hash, list] of exactGroups) for (const f of list) exactHashByPath.set(f.path, hash);
-    const nearGroups = buildNearGroups(metas, exactHashByPath);
+    const nearGroups = buildNearGroups(keptMetas, exactHashByPath);
     for (const g of nearGroups) send({ type: "near-group", group: g });
 
     const finished = Date.now();
+    const keptEmptyFiles = emptyFiles.filter((f) => !goneNow(f));
+    const keptUnreadable = unreadable.filter((f) => !(f && (removedDuringScan.has(f.path) || removedDuringScan.has(f.id))));
     const summary = {
-      files: files.length,
+      files: keptFiles.length,
       groups: groups.length,
       extraCopies,
       wastedBytes,
       nearGroups: nearGroups.length,
-      corruptFiles: corruptFiles.length,
+      corruptFiles: keptCorrupt.length,
       hardLinksSkipped,
       skippedEmpty: walked.skippedEmpty,
       onlineOnly: online.length,
-      emptyFiles: emptyFiles.length,
-      emptyList: emptyFiles.slice(0, 500).map((f) => ({ path: f.path, name: f.name, folder: f.folder, modified: f.modified || 0 })),
-      unreadable: unreadable.length,
-      unreadableItems: unreadable.slice(0, 50),
+      emptyFiles: keptEmptyFiles.length,
+      emptyList: keptEmptyFiles.slice(0, 500).map((f) => ({ path: f.path, name: f.name, folder: f.folder, modified: f.modified || 0 })),
+      unreadable: keptUnreadable.length,
+      unreadableItems: keptUnreadable.slice(0, 50),
       hashCacheHits: cacheHits,
       hashCacheMisses: cacheMisses,
       elapsedMs: finished - started,
@@ -803,12 +819,12 @@ async function handleScan(req, res, body) {
         version: LAST_SCAN_VERSION,
         folders: valid,
         summary,
-        files: metas,
+        files: keptMetas,
         groups,
         nearGroups,
-        corruptFiles,
-        emptyFiles: emptyFiles.slice(0, 1000),
-        unreadable: unreadable.slice(0, 200),
+        corruptFiles: keptCorrupt,
+        emptyFiles: keptEmptyFiles.slice(0, 1000),
+        unreadable: keptUnreadable.slice(0, 200),
       };
       lastScanLoaded = true;
       await Promise.all([saveHashCache(HASH_CACHE_FILE, hashCache), writeLastScan()]);
@@ -817,6 +833,7 @@ async function handleScan(req, res, body) {
   } catch (err) {
     send({ type: "error", message: err.message });
   } finally {
+    removedDuringScan.clear();
     // A stopped scan keeps the hashes it already made, so the next scan can reuse them.
     if (hashCache && cancelled) {
       try { await saveHashCache(HASH_CACHE_FILE, hashCache); } catch { /* best effort */ }

@@ -4,7 +4,7 @@ Do these checks by hand on Windows 11 after a new build (about 15 minutes).
 Tick each line when it works.
 
 ## Start
-- [ ] Run `dist\DuplicateFileFinderSetup.exe` and install. Settings > Apps > Installed apps shows version **1.6.1**. Start the app from the Desktop shortcut.
+- [ ] Run `dist\DuplicateFileFinderSetup.exe` and install. Settings > Apps > Installed apps shows version **1.6.4**. Start the app from the Desktop shortcut.
 - [ ] The installer made the Desktop shortcut, the **Send to** shortcut, the **Find duplicates with Duplicate File Finder** folder menu entry and the **Duplicate File Finder Background** shortcut in the Startup folder.
 - [ ] The app window opens and shows the dark theme. Click **Light mode**: colors turn light; click **Dark mode**: colors turn dark again.
 - [ ] Close and start the app again. The theme you picked is still used.
@@ -24,8 +24,10 @@ Tick each line when it works.
 - [ ] Make a folder you cannot open (for example with a deny permission on a test folder) and scan. The scan finishes and the summary lists the folder.
 - [ ] Add `C:\` in step 1 and click **Scan for duplicates**. The scan warning shows. Click **Cancel**: no scan starts. Add a normal folder again.
 - [ ] On a computer with OneDrive files set to **Free up space** (online only): scan the OneDrive folder. The scan finishes without downloading the files, and the summary lists them as **Online only (not downloaded)**.
+- [ ] Scan a folder with very many duplicate groups (for example 1,000 copies of one file). While the scan runs, the results window and the app window stay clickable, and the progress and group count keep moving. When a list is cut, the note says how many rows show. The scan counts and the saved result are complete.
 
 ## Safety
+- [ ] On a folder with many duplicates, start a scan. While the scan is still running, tick a file in the live results (or in the All files tab) and remove it. When the scan finishes, the removed file is not in any group, and it is still gone after you start the app again.
 - [ ] With **Always keep at least one copy in each group** ticked, tick every copy of one group and click **Remove ticked**. The "every copy" window shows. Click **Keep one copy**: nothing is removed.
 - [ ] Do it again and click **Remove all copies anyway**: the confirm window shows, and after you confirm the files go to quarantine.
 - [ ] Start a scan, then change a duplicate file (edit and save it). Tick the old entry and remove it. The "files changed" window shows and nothing is removed. Click **Scan again**: the scan runs. Do it again and click **Remove anyway**: the file is removed.

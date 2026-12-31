@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync, execFile } from "node:child_process";
 import { categoryOf } from "./metadata.mjs";
 
 const SKIP_DIRS = new Set(["_quarantine", ".git", "node_modules", "$RECYCLE.BIN", "System Volume Information"]);
@@ -82,8 +82,11 @@ export async function findOnlineOnlyFiles(folders, includeSubfolders = true) {
       "}",
     ];
     const enc = Buffer.from(lines.join("\n"), "utf16le").toString("base64");
-    const r = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", enc], {
-      timeout: 120000, windowsHide: true, encoding: "utf8", maxBuffer: 16 * 1024 * 1024,
+    // Run PowerShell in the background, so the app server stays quick while it works.
+    const r = await new Promise((resolve) => {
+      execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", enc], {
+        timeout: 120000, windowsHide: true, encoding: "utf8", maxBuffer: 16 * 1024 * 1024,
+      }, (error, stdout) => resolve({ error, stdout }));
     });
     if (r.error || !r.stdout) return [];
     const out = [];
@@ -96,9 +99,9 @@ export async function findOnlineOnlyFiles(folders, includeSubfolders = true) {
   } catch { return []; }
 }
 
-/** Find files under folders. Returns [{path, name, ext, category, size, mtimeMs, birthtimeMs, fileId, hardLinks}].
- * fileId (device + file index) is the same for hard links that share one file on disk. */
-export function walkFiles(folders, { includeSubfolders = true, allowed = null, exclude = null, onlineOnly = null } = {}) {
+/** Walk folders one file at a time. Used by walkFiles (all at once) and
+ * walkFilesAsync (gives the app server time to answer other requests). */
+function* walkEntries(folders, { includeSubfolders = true, allowed = null, exclude = null, onlineOnly = null } = {}) {
   const exDirs = compileNamePatterns(exclude && exclude.dirs);
   const exFiles = compileNamePatterns(exclude && exclude.files);
   const out = [];
@@ -117,7 +120,7 @@ export function walkFiles(folders, { includeSubfolders = true, allowed = null, e
   if (onlineOnly) for (const p of onlineOnly) onlineSet.add(normPath(p));
   let skippedEmpty = 0;
 
-  function visit(dir, recursive) {
+  function* visit(dir, recursive) {
     let entries;
     try {
       entries = fs.readdirSync(fsPath(dir), { withFileTypes: true });
@@ -131,7 +134,7 @@ export function walkFiles(folders, { includeSubfolders = true, allowed = null, e
       if (ent.isDirectory()) {
         if (SKIP_DIRS.has(ent.name)) continue;
         if (exDirs.some((re) => re.test(ent.name))) continue;
-        if (recursive) visit(full, true);
+        if (recursive) yield* visit(full, true);
         continue;
       }
       if (!ent.isFile()) continue;
@@ -157,6 +160,7 @@ export function walkFiles(folders, { includeSubfolders = true, allowed = null, e
       if (size === 0) {
         skippedEmpty++;
         emptyFiles.push({ path: full, name: ent.name, folder: dir, ext, category, size: 0, modified: Math.round(Number(st.mtimeMs)) });
+        yield 1;
         continue;
       }
       seen.add(full);
@@ -165,11 +169,34 @@ export function walkFiles(folders, { includeSubfolders = true, allowed = null, e
         mtimeMs: Number(st.mtimeMs), birthtimeMs: Number(st.birthtimeMs || st.ctimeMs),
         fileId: String(st.dev) + ":" + String(st.ino), hardLinks: Number(st.nlink),
       });
+      yield 1;
     }
   }
 
-  for (const folder of folders) visit(folder, includeSubfolders);
+  for (const folder of folders) yield* visit(folder, includeSubfolders);
   return { files: out, skippedEmpty, emptyFiles, unreadable };
+}
+
+/** Find files under folders. Returns [{path, name, ext, category, size, mtimeMs, birthtimeMs, fileId, hardLinks}].
+ * fileId (device + file index) is the same for hard links that share one file on disk. */
+export function walkFiles(folders, opts = {}) {
+  const g = walkEntries(folders, opts);
+  let r = g.next();
+  while (!r.done) r = g.next();
+  return r.value;
+}
+
+/** Same as walkFiles, but pauses between groups of entries. The app server uses
+ * this for scans, so the page and the stop button answer while a large folder is listed. */
+export async function walkFilesAsync(folders, opts = {}) {
+  const g = walkEntries(folders, opts);
+  let r = g.next();
+  let n = 0;
+  while (!r.done) {
+    if (++n % 128 === 0) await new Promise((resolve) => setImmediate(resolve));
+    r = g.next();
+  }
+  return r.value;
 }
 
 export const QUICK_CHUNK_BYTES = 256 * 1024;
