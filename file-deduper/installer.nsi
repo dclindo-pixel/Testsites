@@ -26,6 +26,7 @@ ShowInstDetails show
 ShowUninstDetails show
 
 !include "MUI2.nsh"
+!include "LogicLib.nsh"
 
 VIProductVersion "${APP_VERSION}"
 VIAddVersionKey "ProductName" "${APP_NAME}"
@@ -46,12 +47,37 @@ VIAddVersionKey "LegalCopyright" ""
 !insertmacro MUI_PAGE_FINISH
 
 !insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_COMPONENTS
 !insertmacro MUI_UNPAGE_INSTFILES
 
 !insertmacro MUI_LANGUAGE "English"
 
+LangString DESC_SecUnRemoveData ${LANG_ENGLISH} "Deletes the logs folder and the .cache folder (settings, saved scans, hash cache, downloaded updates) and any quarantine folder inside the app folder. Leave this unticked to keep them."
+
+; Stop a running DuplicateFileFinder.exe, so the setup can replace it.
+; A background copy (scheduled scans) has the same name and is stopped too.
+Function StopRunningApp
+  ; taskkill exit code: 0 = stopped a process, 128 = no such process.
+  DetailPrint "Stopping a running ${APP_NAME}..."
+  nsExec::ExecToStack '"$SYSDIR\taskkill.exe" /F /T /IM "${APP_EXE}"'
+  Pop $0
+  Pop $1
+  Sleep 700
+  ; Check again. If the app still runs, ask the user to close it.
+  nsExec::ExecToStack '"$SYSDIR\taskkill.exe" /F /T /IM "${APP_EXE}"'
+  Pop $0
+  Pop $1
+  ${If} $0 != 0
+  ${AndIf} $0 != 128
+    retry_stop:
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${APP_NAME} is still running and cannot be closed.$\r$\n$\r$\nClose it, then click Retry." /SD IDCANCEL IDRETRY retry_stop
+    Abort "Installation stopped: ${APP_NAME} is still running. Close it and run the setup again."
+  ${EndIf}
+FunctionEnd
+
 Section "Install" SecInstall
   SetShellVarContext current
+  Call StopRunningApp
   SetOutPath "$INSTDIR"
   File "dist\DuplicateFileFinder.exe"
   WriteUninstaller "$INSTDIR\uninstall.exe"
@@ -98,6 +124,70 @@ Section "Uninstall"
   DeleteRegKey HKCU "Software\${APP_KEY}"
   Delete "$APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\${APP_NAME} Background.lnk"
   DeleteRegKey HKCU "Software\Classes\Directory\shell\DuplicateFileFinder"
-  ; Removes the app, the logs folder and the uninstaller itself.
-  RMDir /r "$INSTDIR"
+  ; Remove the app itself. The logs folder and the .cache folder stay,
+  ; unless the user ticks the box in the optional section below.
+  Delete "$INSTDIR\${APP_EXE}"
+  Delete "$INSTDIR\uninstall.exe"
+  ; Remove the folder only when it is empty (all files are kept).
+  RMDir "$INSTDIR"
 SectionEnd
+
+Section /o "un.Also remove logs, settings and quarantine files in the app folder" SecUnRemoveData
+  ; Look for a quarantine folder inside the app folder.
+  StrCpy $R9 0
+  StrCpy $R0 "$INSTDIR"
+  Call un.FindQuarantineFolder
+  ; Also look for a logged file path inside the app folder, for a quarantine
+  ; folder with another name (for example a folder the user picked).
+  ${If} $R9 != 1
+    nsExec::ExecToStack '"$SYSDIR\findstr.exe" /I /C:"$INSTDIR" "$INSTDIR\logs\action-log.csv"'
+    Pop $0
+    Pop $1
+    ${If} $0 == 0
+      StrCpy $R9 1
+    ${EndIf}
+  ${EndIf}
+  ${If} $R9 == 1
+    MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "Warning: a quarantine folder is inside the app folder:$\r$\n$INSTDIR$\r$\n$\r$\nIt can hold files that you want to restore. If you continue, Windows deletes every file in the app folder for good, also the quarantine files.$\r$\n$\r$\nClick OK to delete the app folder with its logs, settings and quarantine files.$\r$\nClick Cancel to keep the logs, settings and quarantine files. Only the app is removed." /SD IDCANCEL IDOK remove_data
+    DetailPrint "Logs, settings and quarantine files are kept."
+    Goto data_done
+  ${EndIf}
+  remove_data:
+  RMDir /r "$INSTDIR"
+  data_done:
+SectionEnd
+
+; Look for a folder named _quarantine below the folder in $R0.
+; Sets $R9 to 1 when one is found.
+Function un.FindQuarantineFolder
+  Push $R0
+  Push $R1
+  Push $R2
+  FindFirst $R1 $R2 "$R0\*.*"
+  find_loop:
+    StrCmp $R2 "" find_done
+    StrCmp $R2 "." find_next
+    StrCmp $R2 ".." find_next
+    IfFileExists "$R0\$R2\*.*" 0 find_next
+      StrCmp $R2 "_quarantine" 0 find_sub
+        StrCpy $R9 1
+        Goto find_done
+      find_sub:
+        Push $R0
+        StrCpy $R0 "$R0\$R2"
+        Call un.FindQuarantineFolder
+        Pop $R0
+        StrCmp $R9 1 find_done
+    find_next:
+    FindNext $R1 $R2
+    Goto find_loop
+  find_done:
+  FindClose $R1
+  Pop $R2
+  Pop $R1
+  Pop $R0
+FunctionEnd
+
+!insertmacro MUI_UNFUNCTION_DESCRIPTION_BEGIN
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecUnRemoveData} $(DESC_SecUnRemoveData)
+!insertmacro MUI_UNFUNCTION_DESCRIPTION_END

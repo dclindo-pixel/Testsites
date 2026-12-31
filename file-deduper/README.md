@@ -36,7 +36,9 @@ Double-click **`dist\DuplicateFileFinderSetup.exe`**. The installer copies the a
 - a **Duplicate File Finder Background** shortcut in the Windows **Startup** folder. It starts the app with `--background` when you sign in, so scheduled scans run with no app window. You can delete this shortcut at any time; the app still works when you start it by hand,
 - a **Duplicate File Finder** entry in the Start menu and in **Settings > Apps > Installed apps**, where you can uninstall it.
 
-The installer runs for your user account only. It needs no admin rights. The app is not signed, so SmartScreen may show a warning: click **More info**, then **Run anyway**. Logs are in the `logs` folder inside the install folder.
+The installer runs for your user account only. It needs no admin rights. If the app is running (also with no window, for background scheduled scans), the installer closes it first, then copies the new files. The app is not signed, so SmartScreen may show a warning: click **More info**, then **Run anyway**. Logs are in the `logs` folder inside the install folder.
+
+When you uninstall from Settings > Apps, the uninstaller removes the app, the shortcuts and the registry entries. It keeps the `logs` folder and the `.cache` folder (settings, saved scans, hash cache, downloaded updates) unless you tick **Also remove logs, settings and quarantine files in the app folder** on the uninstall page. If it finds a quarantine folder inside the app folder (a `_quarantine` folder, or a file path in the log inside the app folder), it shows a warning first. Click **OK** to delete the app folder with the quarantine files, or **Cancel** to keep them; only the app is removed.
 
 To build the setup program again after a code change, the build needs **NSIS** (`makensis`). On Windows, install NSIS from https://nsis.sourceforge.io and run `node build-windows.mjs`. On Linux, install the `nsis` package or set `MAKENSIS` to the `makensis` path. If NSIS is not found, the build skips the setup .exe and still writes `dist\setup.bat`.
 

@@ -8,6 +8,9 @@ Tick each line when it works.
 - [ ] The installer made the Desktop shortcut, the **Send to** shortcut, the **Find duplicates with Duplicate File Finder** folder menu entry and the **Duplicate File Finder Background** shortcut in the Startup folder.
 - [ ] The app window opens and shows the dark theme. Click **Light mode**: colors turn light; click **Dark mode**: colors turn dark again.
 - [ ] Close and start the app again. The theme you picked is still used.
+- [ ] Start the app (also try background mode with no window), then run `dist\DuplicateFileFinderSetup.exe` again. The installer closes the running app and copies the new files. Start the app: it opens and your settings are still there.
+- [ ] Make a `_quarantine` folder with a test file inside `%LOCALAPPDATA%\Programs\DuplicateFileFinder`. Uninstall the app and tick **Also remove logs, settings and quarantine files in the app folder**. The warning shows. Click **Cancel**: the app is removed and the `_quarantine` folder, `logs` and `.cache` still exist.
+- [ ] Install again, then uninstall with the box unticked: the app is removed and `logs` and `.cache` are still in the app folder.
 
 ## Settings on the server
 - [ ] Add a folder and a profile. Close the app. Start `DuplicateFileFinder.exe` again: the folder and profile are still there.
