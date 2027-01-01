@@ -42,7 +42,7 @@ const RECYCLE_RECORDS_MAX = 500;
 const SETTINGS_FILE = path.join(CACHE_DIR, "settings.json");
 const BACKGROUND = process.argv.includes("--background");
 const SUMMARY_DIR = path.join(path.dirname(LOG_FILE), "summaries");
-const APP_VERSION = "1.6.7";
+const APP_VERSION = "1.6.8";
 // Where the app reads the newest version number. Change it with DEDUPER_UPDATE_URL.
 const UPDATE_URL = process.env.DEDUPER_UPDATE_URL || "https://raw.githubusercontent.com/dclindo-pixel/Testsites/main/file-deduper/version.json";
 const BASE_PORT = Number(process.env.DEDUPER_PORT || 8765);

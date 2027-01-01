@@ -71,7 +71,7 @@ Click **Check for updates** at the top of the app. The app reads a small update 
 - If your version is the newest, the window says so and shows when it checked.
 - If the check fails (no internet connection or a bad update file), the window says why and shows the update address. It changes nothing on your computer.
 
-The update file is `version.json` in the app folder. Its default address is `https://raw.githubusercontent.com/dclindo-pixel/Testsites/main/file-deduper/version.json`. To use another address, set the environment variable `DEDUPER_UPDATE_URL` before the app starts. The file is plain JSON: `{"version": "1.6.1", "notes": "What is new", "download": "https://example.com/DuplicateFileFinderSetup.exe", "sha256": "<64 hex characters, the SHA-256 of the setup .exe>"}`. The version number must have the form `1.6.0`. The current app version is `1.6.7` in `server.mjs` (`APP_VERSION`). Without `sha256`, **Open download page** still works, but **Download and install update** is not shown.
+The update file is `version.json` in the app folder. Its default address is `https://raw.githubusercontent.com/dclindo-pixel/Testsites/main/file-deduper/version.json`. To use another address, set the environment variable `DEDUPER_UPDATE_URL` before the app starts. The file is plain JSON: `{"version": "1.6.1", "notes": "What is new", "download": "https://example.com/DuplicateFileFinderSetup.exe", "sha256": "<64 hex characters, the SHA-256 of the setup .exe>"}`. The version number must have the form `1.6.0`. The current app version is `1.6.8` in `server.mjs` (`APP_VERSION`). Without `sha256`, **Open download page** still works, but **Download and install update** is not shown.
 
 **Publish an update:** set the new version in `server.mjs` and `installer.nsi`, write the notes in `version.json`, and run `node build-windows.mjs`. The build writes the new setup's SHA-256 into `version.json`. Then commit `file-deduper/version.json` and `file-deduper/dist/DuplicateFileFinderSetup.exe` (the other files in `dist` stay out of git) and merge to `main`. The app reads both files from `main`, so an installed older version can find and install the new one. Only a version newer than the installed one shows the update.
 
@@ -348,7 +348,8 @@ Click **Compare two folders...** in the Duplicates tab after a scan. Pick folder
 ## Keyboard and screen reader
 
 - Press **/** on the keyboard to jump to the search box of the open tab.
-- Press **Enter** or **Space** on a duplicate group or near-identical group in the list to select it.
+- Press **Enter** or **Space** on a duplicate group or near-identical group in the list to select it. Press the **Up** and **Down** arrow keys to move to another group.
+- In the **All files** table, the duplicate group tables and the other tick tables (corrupted files, quarantine, Recycle Bin list), press the **Up** and **Down** arrow keys to move between rows, press **Space** to tick or untick the focused row, and press **Tab** to move on to the next field. The table is one stop in the Tab order, so Tab does not visit every row.
 - Press **Esc** to close the column menu, and to close an open window (dialog).
 - Buttons, inputs and lists have labels for screen readers, and the focused control has a visible outline.
 

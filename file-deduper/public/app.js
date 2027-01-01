@@ -1956,6 +1956,72 @@ function renderTabsCounts() {
   $("#btnExport").disabled = !state.files.length;
 }
 
+// Keyboard use in lists and tables.
+// One row or item is in the Tab order. Up and Down arrows move the focus,
+// Space ticks the row (or opens the group), and Tab moves to the next field.
+function setRovingTabIndex(container, selector, isActive) {
+  if (!container) return;
+  const items = $$(selector, container);
+  const active = items.find(isActive) || items[0];
+  for (const el of items) el.tabIndex = el === active ? 0 : -1;
+}
+
+function initRowKeys(wrap) {
+  if (!wrap) return;
+  $$("tbody tr", wrap).forEach((r, i) => {
+    r.tabIndex = i === 0 ? 0 : -1;
+    for (const box of $$('input[type="checkbox"]', r)) box.tabIndex = -1;
+  });
+}
+
+function setupRowKeys(wrapSel) {
+  const wrap = $(wrapSel);
+  if (!wrap) return;
+  wrap.addEventListener("keydown", (e) => {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    const row = e.target && e.target.closest ? e.target.closest("tbody tr") : null;
+    if (!row || !wrap.contains(row)) return;
+    const rows = $$("tbody tr", row.closest("table"));
+    const i = rows.indexOf(row);
+    if (e.key === " " || e.key === "Spacebar") {
+      // Space on the row ticks or unticks its box. A focused box keeps its own Space key.
+      if (e.target !== row) return;
+      const box = $('input[type="checkbox"]', row);
+      if (!box) return;
+      e.preventDefault();
+      const idKey = row.dataset.id || "";
+      const boxVal = box.value || box.dataset.id || box.dataset.qp || box.dataset.rp || "";
+      const cls = box.className;
+      box.click();
+      // Lists that are drawn again after a tick: put the focus back on the same row.
+      if (!row.isConnected) {
+        const again = $$("tbody tr", wrap).find((r) => {
+          if (idKey && r.dataset.id === idKey) return true;
+          const b = $('input[type="checkbox"]', r);
+          return !!b && b.className === cls && (b.value || b.dataset.id || b.dataset.qp || b.dataset.rp || "") === boxVal;
+        });
+        if (again) {
+          for (const r of $$("tbody tr", wrap)) r.tabIndex = -1;
+          again.tabIndex = 0;
+          again.focus();
+        }
+      }
+      return;
+    }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const nxt = rows[i + (e.key === "ArrowDown" ? 1 : -1)];
+    if (!nxt) return;
+    e.preventDefault();
+    for (const r of rows) r.tabIndex = r === nxt ? 0 : -1;
+    nxt.focus();
+  });
+  wrap.addEventListener("focusin", (e) => {
+    const row = e.target && e.target.closest ? e.target.closest("tbody tr") : null;
+    if (!row || !wrap.contains(row)) return;
+    for (const r of $$("tbody tr", row.closest("table"))) r.tabIndex = r === row ? 0 : -1;
+  });
+}
+
 function renderGroupList() {
   const list = $("#groupList");
   if (!state.groups.length) {
@@ -2001,6 +2067,7 @@ function renderGroupList() {
   }).join("") + (sorted.length > shown.length
     ? `<div class="hint" style="padding:8px 10px">Showing the first ${fmtCount(shown.length)} of ${fmtCount(sorted.length)} groups. Use the search box to find others.</div>`
     : "");
+  setRovingTabIndex(list, "[data-group]", (el) => el.dataset.group === state.selectedGroupId);
 }
 
 function renderGroupDetail() {
@@ -2072,6 +2139,7 @@ function renderGroupDetail() {
 
   el.dataset.keeper = keeperPath;
   el.dataset.group = g.id;
+  initRowKeys(el);
 
   const tickBoxes = $$(".group-tick", el);
   const allBox = $("#chkAllGroup", el);
@@ -2190,6 +2258,7 @@ function renderNearList() {
       </div>
     </div>`;
   }).join("");
+  setRovingTabIndex(list, "[data-near]", (el) => el.dataset.near === state.selectedNearId);
 }
 
 function renderNearDetail() {
@@ -2323,6 +2392,7 @@ function renderFilesTable() {
     </tbody>
   </table>`;
 
+  initRowKeys(wrap);
   const all = $("#chkAllFiles", wrap);
   if (all) {
     const checkedVisible = shownRows.filter((f) => state.checked.has(f.id)).length;
@@ -2397,6 +2467,7 @@ function renderCorruptList() {
       <td>${esc(f.reason || "This file looks damaged.")}</td>
     </tr>`;
   }).join("")}</tbody></table></div>${list.length > shown.length ? `<p class="hint">Showing the first ${fmtCount(shown.length)} of ${fmtCount(list.length)} corrupted files.</p>` : ""}`;
+  initRowKeys(wrap);
   const all = $("#chkAllCorrupt", wrap);
   if (all) {
     all.checked = checked > 0 && checked === ids.length;
@@ -4023,6 +4094,7 @@ function renderQuarantineList(data) {
         <td class="path">${oldPath}</td>
       </tr>`;
     }).join("")}</tbody></table>`;
+  initRowKeys(wrap);
   updateQuarantineButtons();
 }
 
@@ -4178,6 +4250,7 @@ function renderRecycleList() {
       <td class="num">${esc(fmtTime(f.at))}</td>
       <td class="path">${esc(f.path)}</td>
     </tr>`).join("")}</tbody></table>`;
+  initRowKeys(wrap);
   updateRecycleButtons();
 }
 
@@ -6313,11 +6386,18 @@ function bindEvents() {
     renderGroupDetail();
   });
   $("#groupList").addEventListener("keydown", (e) => {
-    if (e.key !== "Enter" && e.key !== " ") return;
     const item = e.target.closest("[data-group]");
     if (!item) return;
+    let next = null;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const items = $$("[data-group]", $("#groupList"));
+      next = items[items.indexOf(item) + (e.key === "ArrowDown" ? 1 : -1)] || null;
+    } else if (e.key === "Enter" || e.key === " ") {
+      next = item;
+    }
+    if (!next && !(e.key === "Enter" || e.key === " ")) return;
     e.preventDefault();
-    state.selectedGroupId = item.dataset.group;
+    state.selectedGroupId = (next || item).dataset.group;
     renderGroupList();
     renderGroupDetail();
     const again = $$("[data-group]", $("#groupList")).find((el) => el.dataset.group === state.selectedGroupId);
@@ -6334,11 +6414,18 @@ function bindEvents() {
     renderNearDetail();
   });
   $("#nearList").addEventListener("keydown", (e) => {
-    if (e.key !== "Enter" && e.key !== " ") return;
     const item = e.target.closest("[data-near]");
     if (!item) return;
+    let next = null;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const items = $$("[data-near]", $("#nearList"));
+      next = items[items.indexOf(item) + (e.key === "ArrowDown" ? 1 : -1)] || null;
+    } else if (e.key === "Enter" || e.key === " ") {
+      next = item;
+    }
+    if (!next && !(e.key === "Enter" || e.key === " ")) return;
     e.preventDefault();
-    state.selectedNearId = item.dataset.near;
+    state.selectedNearId = (next || item).dataset.near;
     renderNearList();
     renderNearDetail();
     const again = $$("[data-near]", $("#nearList")).find((el) => el.dataset.near === state.selectedNearId);
@@ -6392,6 +6479,12 @@ function bindEvents() {
   $("#fileTypeFilter").addEventListener("change", renderFilesTable);
   $("#fileResFilter").addEventListener("change", renderFilesTable);
   $("#fileSizeFilter").addEventListener("change", renderFilesTable);
+  // Keyboard use in tick tables: arrows move between rows, Space ticks a row, Tab moves on.
+  setupRowKeys("#filesTableWrap");
+  setupRowKeys("#groupDetail");
+  setupRowKeys("#corruptWrap");
+  setupRowKeys("#quarantineTableWrap");
+  setupRowKeys("#recycleTableWrap");
   $("#filesTableWrap").addEventListener("change", (e) => {
     const t = e.target;
     if (t.id === "chkAllFiles") {

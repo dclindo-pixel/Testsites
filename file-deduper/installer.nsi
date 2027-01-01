@@ -14,7 +14,7 @@ SetCompressor /SOLID lzma
 
 !define APP_NAME "Duplicate File Finder"
 !define APP_EXE "DuplicateFileFinder.exe"
-!define APP_VERSION "1.6.7.0"
+!define APP_VERSION "1.6.8.0"
 !define APP_KEY "DuplicateFileFinder"
 
 Name "${APP_NAME} Setup"
@@ -31,8 +31,8 @@ ShowUninstDetails show
 VIProductVersion "${APP_VERSION}"
 VIAddVersionKey "ProductName" "${APP_NAME}"
 VIAddVersionKey "FileDescription" "${APP_NAME} Setup"
-VIAddVersionKey "FileVersion" "1.6.7"
-VIAddVersionKey "ProductVersion" "1.6.7"
+VIAddVersionKey "FileVersion" "1.6.8"
+VIAddVersionKey "ProductVersion" "1.6.8"
 VIAddVersionKey "LegalCopyright" ""
 
 !define MUI_ABORTWARNING
@@ -104,7 +104,7 @@ Section "Install" SecInstall
   ; Entry in Settings > Apps (Installed apps) for uninstall.
   WriteRegStr HKCU "Software\${APP_KEY}" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_KEY}" "DisplayName" "${APP_NAME}"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_KEY}" "DisplayVersion" "1.6.7"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_KEY}" "DisplayVersion" "1.6.8"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_KEY}" "Publisher" "${APP_NAME}"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_KEY}" "DisplayIcon" "$INSTDIR\${APP_EXE}"
