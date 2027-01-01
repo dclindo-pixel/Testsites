@@ -83,6 +83,19 @@
     </div>
 
     <div class="row wrap" id="scanOptRow">
+      <label class="muted" for="scanExt">Extensions:</label>
+      <input id="scanExt" class="input" type="text" placeholder="For example .jpg, .mp4" title="Scan only files with these extensions. Separate them with commas. Leave empty for all extensions." aria-label="Scan only files with these extensions" spellcheck="false">
+      <label class="muted" for="scanSize">File size:</label>
+      <select id="scanSize" class="input select" title="Scan only files of this size" aria-label="Scan only files of this size">
+        <option value="">All sizes</option>
+        <option value="gt1g">Over 1 GB</option>
+        <option value="gt500m">Over 500 MB</option>
+        <option value="gt100m">Over 100 MB</option>
+        <option value="gt50m">Over 50 MB</option>
+        <option value="gt10m">Over 10 MB</option>
+        <option value="gt1m">Over 1 MB</option>
+        <option value="lt1m">Under 1 MB</option>
+      </select>
       <label class="muted" for="scanWorkers">Files read at once:</label>
       <select id="scanWorkers" class="input select" title="How many files the scan reads and compares at the same time. Fewer files use less disk and CPU." aria-label="Files read at once">
         <option value="0">Automatic (up to 8)</option>
@@ -775,7 +788,7 @@
       <li><b>Sort a table.</b> In the <b>All files</b> tab and in a duplicate group table, click a column header to sort the rows by that column: for example <b>File extension</b>, <b>Size</b>, <b>Date created</b> or <b>Date modified</b>. Click the same header again to reverse the order. The arrow in the header shows the column and the order. Sorting changes only the view, not the files. Right-click a column header to add or hide columns.</li>
       <li><b>Sort the group lists.</b> In the <b>Duplicates</b> tab, in <b>Near-identical</b>, and in the results window, pick <b>Sort groups: file extension</b>, <b>Sort groups: date modified</b> or <b>Sort groups: size</b>. Click the small arrow button next to it to switch between ascending and descending. File extension starts A to Z, date starts with the newest group and size starts with the largest group. <b>Scan order</b> puts the list back in the order the scan found the groups. Sorting changes only the list order, not the files.</li>
       <li><b>Scan for a quality.</b> In the <b>All files</b> tab, use the quality list (480p, 720p, 1080p, 1440p, 4K, 8K) to show only files of that quality. You can also type a quality like <code>1080p</code> in the search box.</li>
-      <li><b>Filter by file size.</b> In the <b>All files</b> tab, use the size list to show only files of one size: over 1 GB, over 500 MB, over 100 MB, over 50 MB, over 10 MB, over 1 MB or under 1 MB. The size list in the Duplicates tab works the same way for whole groups. The filters work together with the search box, the type list and the quality list.</li>
+      <li><b>Filter by file size.</b> In the <b>All files</b> tab, use the size list to show only files of one size: over 1 GB, over 500 MB, over 100 MB, over 50 MB, over 10 MB, over 1 MB or under 1 MB. The size list in the Duplicates tab works the same way for whole groups. In step 1, the <b>File size</b> list and the <b>Extensions</b> box limit the scan itself: choose a size, type extensions such as <code>.jpg, .mp4</code>, or use the file type chips. Files outside your choice are skipped and do not appear in the results. The filters work together with the search box, the type list and the quality list.</li>
     </ol>
     <p class="hint">Tip: use <b>All files</b> to filter and compare any files, also files that are not duplicates.</p>
   </div>

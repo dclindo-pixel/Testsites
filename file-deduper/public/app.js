@@ -92,6 +92,10 @@ const KEEP_RULES = ["newest-largest", "newest", "oldest", "shortest", "prefer-fo
 const state = {
   folders: [],
   includeSubfolders: true,
+  // Scan size limit: "" = all sizes, or a key of SIZE_FILTERS (gt1g, gt500m, ...).
+  scanSize: "",
+  // Scan extension limit: text like ".jpg, .mp4". Empty = all extensions.
+  scanExt: "",
   types: { video: true, audio: true, document: true, image: true, archive: true, other: true },
   files: [],
   fileMap: new Map(),
@@ -205,6 +209,8 @@ function prefsObject() {
   return {
     folders: state.folders,
     includeSubfolders: state.includeSubfolders,
+    scanSize: state.scanSize,
+    scanExt: state.scanExt,
     types: state.types,
     keepRule: state.keepRule,
     keepFolder: state.keepFolder,
@@ -279,6 +285,8 @@ function applyPrefs(p) {
   try {
     if (Array.isArray(p.folders)) state.folders = p.folders.filter((f) => typeof f === "string");
     if (typeof p.includeSubfolders === "boolean") state.includeSubfolders = p.includeSubfolders;
+    if (typeof p.scanSize === "string" && (p.scanSize === "" || Object.prototype.hasOwnProperty.call(SIZE_FILTERS, p.scanSize))) state.scanSize = p.scanSize;
+    if (typeof p.scanExt === "string") state.scanExt = p.scanExt.slice(0, 500);
     if (p.types && typeof p.types === "object") Object.assign(state.types, p.types);
     if (KEEP_RULES.includes(p.keepRule)) state.keepRule = p.keepRule;
     if (typeof p.keepFolder === "string") state.keepFolder = p.keepFolder.slice(0, 1000);
@@ -389,6 +397,8 @@ function applyPrefsToUi() {
   applyTheme();
   if ($("#chkKeepOne")) $("#chkKeepOne").checked = state.keepOneCopy !== false;
   if ($("#chkSubfolders")) $("#chkSubfolders").checked = state.includeSubfolders;
+  if ($("#scanSize")) $("#scanSize").value = state.scanSize || "";
+  if ($("#scanExt")) $("#scanExt").value = state.scanExt || "";
   $$("#typeChips input[data-cat]").forEach((cb) => { cb.checked = !!state.types[cb.dataset.cat]; });
   if ($("#keepRule")) $("#keepRule").value = state.keepRule;
   renderKeepTarget();
@@ -1753,7 +1763,7 @@ async function runScanNow() {
     const res = await fetch("/api/scan", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ folders: state.folders, includeSubfolders: state.includeSubfolders, types: state.types, excludeDirs: state.excludeDirs, excludeFiles: state.excludeFiles }),
+      body: JSON.stringify({ folders: state.folders, includeSubfolders: state.includeSubfolders, sizeFilter: state.scanSize, extensions: state.scanExt, types: state.types, excludeDirs: state.excludeDirs, excludeFiles: state.excludeFiles }),
       signal: state.abort.signal,
     });
     if (!res.ok || !res.body) throw new Error("Server error " + res.status);
@@ -2537,7 +2547,7 @@ async function runCorruptScan() {
     const res = await fetch("/api/corrupt-scan", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ folders: state.folders, includeSubfolders: state.includeSubfolders, types: state.types, excludeDirs: state.excludeDirs, excludeFiles: state.excludeFiles }),
+      body: JSON.stringify({ folders: state.folders, includeSubfolders: state.includeSubfolders, sizeFilter: state.scanSize, extensions: state.scanExt, types: state.types, excludeDirs: state.excludeDirs, excludeFiles: state.excludeFiles }),
     });
     const data = await res.json();
     if (!res.ok || !data.ok) throw new Error(data.error || "The check failed.");
@@ -6479,6 +6489,14 @@ function bindEvents() {
   $("#fileTypeFilter").addEventListener("change", renderFilesTable);
   $("#fileResFilter").addEventListener("change", renderFilesTable);
   $("#fileSizeFilter").addEventListener("change", renderFilesTable);
+  if ($("#scanSize")) $("#scanSize").addEventListener("change", (e) => {
+    state.scanSize = e.target.value || "";
+    savePrefs();
+  });
+  if ($("#scanExt")) $("#scanExt").addEventListener("change", (e) => {
+    state.scanExt = (e.target.value || "").trim();
+    savePrefs();
+  });
   // Keyboard use in tick tables: arrows move between rows, Space ticks a row, Tab moves on.
   setupRowKeys("#filesTableWrap");
   setupRowKeys("#groupDetail");

@@ -42,7 +42,7 @@ const RECYCLE_RECORDS_MAX = 500;
 const SETTINGS_FILE = path.join(CACHE_DIR, "settings.json");
 const BACKGROUND = process.argv.includes("--background");
 const SUMMARY_DIR = path.join(path.dirname(LOG_FILE), "summaries");
-const APP_VERSION = "1.6.8";
+const APP_VERSION = "1.6.10";
 // Where the app reads the newest version number. Change it with DEDUPER_UPDATE_URL.
 const UPDATE_URL = process.env.DEDUPER_UPDATE_URL || "https://raw.githubusercontent.com/dclindo-pixel/Testsites/main/file-deduper/version.json";
 const BASE_PORT = Number(process.env.DEDUPER_PORT || 8765);
@@ -564,9 +564,10 @@ async function handleCorruptScan(req, res, body) {
   let online = [];
   try { online = await findOnlineOnlyFiles(valid, includeSubfolders); } catch { online = []; }
   const walked = await walkFilesAsync(valid, { includeSubfolders, allowed, exclude, onlineOnly: new Set(online) });
+  const checkFiles = filterScanFiles(walked.files, body);
   const corrupt = [];
-  for (let i = 0; i < walked.files.length; i++) {
-    const f = walked.files[i];
+  for (let i = 0; i < checkFiles.length; i++) {
+    const f = checkFiles[i];
     const meta = buildMeta(f);
     const problem = checkFileHealth(f.path, f.ext, f.size, meta.info || {});
     if (problem) corrupt.push(corruptEntry(meta, problem));
@@ -575,10 +576,40 @@ async function handleCorruptScan(req, res, body) {
   }
   const finished = Date.now();
   return sendJson(res, 200, {
-    ok: true, files: walked.files.length, scanned: walked.files.length,
+    ok: true, files: checkFiles.length, scanned: checkFiles.length,
     corruptCount: corrupt.length, corrupt, folders: valid,
     startedAt: new Date(t0).toISOString(), finishedAt: new Date(finished).toISOString(), elapsedMs: finished - t0,
   });
+}
+
+// Scan size limit (Settings: File size in step 1). Files outside the chosen
+// size are skipped and do not appear in the results.
+const SCAN_SIZE_FILTERS = {
+  gt1g: (n) => n > 1024 * 1024 * 1024,
+  gt500m: (n) => n > 500 * 1024 * 1024,
+  gt100m: (n) => n > 100 * 1024 * 1024,
+  gt50m: (n) => n > 50 * 1024 * 1024,
+  gt10m: (n) => n > 10 * 1024 * 1024,
+  gt1m: (n) => n > 1024 * 1024,
+  lt1m: (n) => n < 1024 * 1024,
+};
+function scanSizeOk(body) {
+  return SCAN_SIZE_FILTERS[String((body && body.sizeFilter) || "")] || null;
+}
+
+// Scan extension limit: "jpg, .mp4" or an array. Empty = all extensions.
+function scanExtSet(body) {
+  const raw = Array.isArray(body && body.extensions) ? body.extensions.join(",") : String((body && body.extensions) || "");
+  const list = raw.split(/[\s,;]+/).map((s) => s.trim().toLowerCase()).filter(Boolean).map((s) => (s.startsWith(".") ? s : "." + s));
+  return list.length ? new Set(list) : null;
+}
+
+// Keep only files that pass the scan size and extension limits.
+function filterScanFiles(files, body) {
+  const sizeOk = scanSizeOk(body);
+  const extSet = scanExtSet(body);
+  if (!sizeOk && !extSet) return files;
+  return files.filter((f) => (!sizeOk || sizeOk(Number(f.size) || 0)) && (!extSet || extSet.has(String(f.ext || "").toLowerCase())));
 }
 
 // Read the details and health of one file in the main thread.
@@ -693,7 +724,7 @@ async function handleScan(req, res, body) {
     let online = [];
     try { online = await findOnlineOnlyFiles(valid, includeSubfolders); } catch { online = []; }
     const walked = await walkFilesAsync(valid, { includeSubfolders, allowed, exclude, onlineOnly: new Set(online) });
-    const files = walked.files;
+    const files = filterScanFiles(walked.files, body);
     const unreadable = walked.unreadable || [];
     const emptyFiles = walked.emptyFiles || [];
     send({ type: "progress", phase: "metadata", done: 0, total: files.length, text: `Reading details of ${files.length} files...` });
@@ -723,7 +754,7 @@ async function handleScan(req, res, body) {
     const metas = [];
     const corruptFiles = [];
     const pending = [];
-    let details = new Array(files.length);
+    const details = new Array(files.length);
     for (let i = 0; i < files.length; i++) {
       if (cancelled) return;
       if (removedDuringScan.has(files[i].path)) continue;
@@ -736,7 +767,7 @@ async function handleScan(req, res, body) {
       }
     }
     // Read the details of new or changed files in the worker pool.
-    details = await readDetailsInPool(pending, HASH_WORKERS, {
+    const poolDetails = await readDetailsInPool(pending, HASH_WORKERS, {
       total: files.length,
       cancelled: () => cancelled,
       onDone: (item, done) => {
@@ -748,6 +779,8 @@ async function handleScan(req, res, body) {
       },
     });
     if (cancelled) return;
+    // Keep the saved details of unchanged files and add the new ones.
+    for (const item of pending) details[item.i] = poolDetails[item.i];
 
     for (let i = 0; i < files.length; i++) {
       if (cancelled) return;
