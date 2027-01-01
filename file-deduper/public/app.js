@@ -1869,6 +1869,35 @@ function showLastScan(restored) {
   const cacheNote = state.summary && state.summary.hashCacheHits ? `\nHashes reused from cache: ${fmtCount(state.summary.hashCacheHits)}` : "";
   const hardLinkNote = state.summary && state.summary.hardLinksSkipped ? `\nHard-link copies skipped: ${fmtCount(state.summary.hardLinksSkipped)} (the same file on disk, not listed as extra copies)` : "";
   lastEl.title = `Started: ${fmtTime(ls.startedAt)}\nFinished: ${fmtTime(ls.finishedAt)}\nTime: ${fmtDur(ls.elapsedMs)}${restored ? "\nThis result was saved by the last scan and loaded again." : ""}${cacheNote}${hardLinkNote}`;
+  showScanChange();
+}
+
+// Line under the last-scan line: new groups, groups gone and the change in the
+// space you can free, compared with the saved scan before this one.
+function showScanChange() {
+  const el = $("#scanChangeText");
+  if (!el) return;
+  const ch = state.summary && state.summary.changes;
+  if (!ch || typeof ch !== "object") {
+    el.hidden = true;
+    el.textContent = "";
+    el.title = "";
+    return;
+  }
+  const ng = Number(ch.newGroups) || 0;
+  const gg = Number(ch.goneGroups) || 0;
+  const delta = Number(ch.wastedDelta) || 0;
+  const prevAt = ch.prevFinishedAt ? Date.parse(ch.prevFinishedAt) || 0 : 0;
+  const when = prevAt ? ` at ${fmtClock(prevAt)}` : "";
+  const sign = delta < 0 ? "\u2212" : delta > 0 ? "+" : "";
+  const space = delta === 0 ? "no change in the space you can free" : `space you can free ${sign}${fmtSize(Math.abs(delta))}`;
+  if (!ng && !gg && !delta) {
+    el.textContent = `Since the last scan${when}: no change.`;
+  } else {
+    el.textContent = `Since the last scan${when}: ${plural(ng, "new duplicate group", "new duplicate groups")}, ${plural(gg, "duplicate group", "duplicate groups")} gone, ${space}.`;
+  }
+  el.title = `Compared with the saved scan before this one${prevAt ? " (finished " + fmtTime(prevAt) + ")" : ""}.\nNew duplicate groups: ${fmtCount(ng)}\nDuplicate groups gone: ${fmtCount(gg)}\nSpace extra copies take before: ${fmtSize(Number(ch.prevWastedBytes) || 0)}\nChange in the space you can free: ${sign}${fmtSize(Math.abs(delta))}`;
+  el.hidden = false;
 }
 
 // ------------------------------------------------------------------ saved last scan

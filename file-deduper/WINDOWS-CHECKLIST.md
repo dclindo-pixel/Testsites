@@ -4,7 +4,7 @@ Do these checks by hand on Windows 11 after a new build (about 15 minutes).
 Tick each line when it works.
 
 ## Start
-- [ ] Run `dist\DuplicateFileFinderSetup.exe` and install. Settings > Apps > Installed apps shows version **1.6.13**. Start the app from the Desktop shortcut.
+- [ ] Run `dist\DuplicateFileFinderSetup.exe` and install. Settings > Apps > Installed apps shows version **1.6.14**. Start the app from the Desktop shortcut.
 - [ ] The installer made the Desktop shortcut, the **Send to** shortcut, the **Find duplicates with Duplicate File Finder** folder menu entry and the **Duplicate File Finder Background** shortcut in the Startup folder.
 - [ ] The app window opens and shows the dark theme. Click **Light mode**: colors turn light; click **Dark mode**: colors turn dark again.
 - [ ] Close and start the app again. The theme you picked is still used.
@@ -18,7 +18,8 @@ Tick each line when it works.
 - [ ] Clear the browser data for `localhost` and start the app again. Your settings still load.
 
 ## Scan
-- [ ] Add a folder with duplicate files (make one copy of a file first). Click **Scan for duplicates**. The groups show.
+- [ ] Add a folder with duplicate files (make one copy of a file first). Click **Scan for duplicates**. The groups show. A first scan shows no change line.
+- [ ] In that folder, delete the copy of one file and make two copies of a new file. Click **Scan again**. Under the last-scan line, the change line shows 1 new duplicate group, 1 duplicate group gone and the change in the space you can free. Click **Scan again** with no file changes: the line says **no change**.
 - [ ] Step 1: set **Files read at once** to 1, scan again, then set 8, scan again. Both scans finish. Start the app again: the value is still there.
 - [ ] Make a 0 byte file in a scanned folder and scan again. The summary shows the empty file count.
 - [ ] Make a folder you cannot open (for example with a deny permission on a test folder) and scan. The scan finishes and the summary lists the folder.

@@ -46,7 +46,7 @@ const RECYCLE_RECORDS_MAX = 500;
 const SETTINGS_FILE = path.join(CACHE_DIR, "settings.json");
 const BACKGROUND = process.argv.includes("--background");
 const SUMMARY_DIR = path.join(path.dirname(LOG_FILE), "summaries");
-const APP_VERSION = "1.6.13";
+const APP_VERSION = "1.6.14";
 // Where the app reads the newest version number. Change it with DEDUPER_UPDATE_URL.
 const UPDATE_URL = process.env.DEDUPER_UPDATE_URL || "https://raw.githubusercontent.com/dclindo-pixel/Testsites/main/file-deduper/version.json";
 const BASE_PORT = Number(process.env.DEDUPER_PORT || 8765);
@@ -1025,6 +1025,24 @@ async function handleScan(req, res, body) {
     if (body.keepLast === true) {
       await saveHashCache(HASH_CACHE_FILE, hashCache);
     } else {
+      // What changed since the scan saved before this one: new groups, groups
+      // gone and the change in the space extra copies take. null for a first scan.
+      const prev = ensureLastScanLoaded();
+      if (prev && Array.isArray(prev.groups)) {
+        const prevIds = new Set(prev.groups.map((g) => g && g.id));
+        const curIds = new Set(groups.map((g) => g.id));
+        let prevWasted = 0;
+        for (const g of prev.groups) prevWasted += (Number(g.size) || 0) * Math.max(0, ((g.paths || []).length) - 1);
+        summary.changes = {
+          newGroups: groups.filter((g) => !prevIds.has(g.id)).length,
+          goneGroups: prev.groups.filter((g) => !curIds.has(g && g.id)).length,
+          wastedDelta: wastedBytes - prevWasted,
+          prevWastedBytes: prevWasted,
+          prevFinishedAt: (prev.summary && prev.summary.finishedAt) || "",
+        };
+      } else {
+        summary.changes = null;
+      }
       lastScanState = {
         version: LAST_SCAN_VERSION,
         folders: valid,

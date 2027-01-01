@@ -153,6 +153,7 @@ main { max-width: 1320px; margin: 0 auto; padding: 8px 28px 48px; }
 .dir-sep { color: var(--muted); font-size: 12px; font-weight: 600; margin: 10px 2px 4px; }
 .res-tools { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-bottom: 8px; }
 .res-tools .muted { font-size: 12.5px; }
+.change-line { font-size: 12.5px; text-align: right; margin: -4px 0 8px; }
 
 /* check + chips */
 .check { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; user-select: none; }
