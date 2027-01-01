@@ -231,7 +231,7 @@ export async function hashFile(filePath, quick = false) {
         h.update(buf.subarray(0, bytesRead));
       }
     } else {
-      const buf = Buffer.allocUnsafe(2 * 1024 * 1024);
+      const buf = Buffer.allocUnsafe(4 * 1024 * 1024);
       let pos = 0;
       while (true) {
         const { bytesRead } = await fh.read(buf, 0, buf.length, pos);

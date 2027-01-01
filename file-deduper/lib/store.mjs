@@ -9,7 +9,8 @@ const HASH_CACHE_MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000;
 // Saves run one after another, so two scans never write the same temp file.
 let writeQueue = Promise.resolve();
 
-/** Read the hash cache file. Returns { [path]: { size, mtime, quick, full, at } }. */
+/** Read the hash cache file. Returns { [path]: { size, mtime, quick, full, at, info?, corrupt? } }.
+ * info and corrupt hold the saved file details and health check result for the scan. */
 export function loadHashCache(file) {
   try {
     const data = JSON.parse(fs.readFileSync(file, "utf8"));

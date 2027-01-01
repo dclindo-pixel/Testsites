@@ -71,7 +71,7 @@ Click **Check for updates** at the top of the app. The app reads a small update 
 - If your version is the newest, the window says so and shows when it checked.
 - If the check fails (no internet connection or a bad update file), the window says why and shows the update address. It changes nothing on your computer.
 
-The update file is `version.json` in the app folder. Its default address is `https://raw.githubusercontent.com/dclindo-pixel/Testsites/main/file-deduper/version.json`. To use another address, set the environment variable `DEDUPER_UPDATE_URL` before the app starts. The file is plain JSON: `{"version": "1.6.1", "notes": "What is new", "download": "https://example.com/DuplicateFileFinderSetup.exe", "sha256": "<64 hex characters, the SHA-256 of the setup .exe>"}`. The version number must have the form `1.6.0`. The current app version is `1.6.4` in `server.mjs` (`APP_VERSION`). Without `sha256`, **Open download page** still works, but **Download and install update** is not shown.
+The update file is `version.json` in the app folder. Its default address is `https://raw.githubusercontent.com/dclindo-pixel/Testsites/main/file-deduper/version.json`. To use another address, set the environment variable `DEDUPER_UPDATE_URL` before the app starts. The file is plain JSON: `{"version": "1.6.1", "notes": "What is new", "download": "https://example.com/DuplicateFileFinderSetup.exe", "sha256": "<64 hex characters, the SHA-256 of the setup .exe>"}`. The version number must have the form `1.6.0`. The current app version is `1.6.5` in `server.mjs` (`APP_VERSION`). Without `sha256`, **Open download page** still works, but **Download and install update** is not shown.
 
 **Publish an update:** set the new version in `server.mjs` and `installer.nsi`, write the notes in `version.json`, and run `node build-windows.mjs`. The build writes the new setup's SHA-256 into `version.json`. Then commit `file-deduper/version.json` and `file-deduper/dist/DuplicateFileFinderSetup.exe` (the other files in `dist` stay out of git) and merge to `main`. The app reads both files from `main`, so an installed older version can find and install the new one. Only a version newer than the installed one shows the update.
 
@@ -224,7 +224,7 @@ In step 1, click **Schedules...** to run scans by themselves on a timer.
 
 1. Type a **name**, pick **Repeat** (every 15 minutes, every 30 minutes, every hour, every 6 hours, every day or every week), and pick the folders: **Settings in step 1 now** or one of your **saved profiles**. Then click **Add schedule**.
 2. The first run starts one repeat period after you add the schedule. Each schedule has a checkbox to turn it on or pause it, and **Run now** to scan at once.
-3. A scheduled scan **looks for duplicates and corrupted files**. It does not move, rename or delete files by itself. It uses the file hash cache, so a rescan reads only new or changed files.
+3. A scheduled scan **looks for duplicates and corrupted files**. It does not move, rename or delete files by itself. It uses the hash cache, so a rescan reads only new or changed files.
 4. When a run finishes, the app shows a short note with the counts. Click a schedule name in step 1 (or **Summary** in the Schedules window) to open the **summary**: files scanned, duplicate groups, extra copies, their total size, near-identical groups, the 10 largest extra-copy groups, and the change since the last run of that schedule (new groups, groups gone, change in size).
 5. If the scan found corrupted files, the summary also shows a **Corrupted files** list with the count and a table: file, size, type and problem. Below the list, click **Quarantine corrupted files**. The app opens the confirmation window with **Move to quarantine** picked. Nothing changes until you click **Move to quarantine** there. Files moved to the quarantine folder leave the summary list.
 6. Every summary is also saved as an `.html` file in `logs\summaries` next to the app, so you can open it later or send it. The saved file lists the corrupted files too. The file has no button; to quarantine them, use the **Quarantine corrupted files** button in the summary inside the app. The last 30 run summaries are kept in `.cache\scheduled-runs.json`.
@@ -278,9 +278,9 @@ The result of the last finished scan is saved to `.cache/last-scan.json` next to
 - When you remove files (quarantine, Recycle Bin or permanent delete), merge with Move, or Sort files with Move, the saved result drops those files at once, so removed files do not come back after a reload. This also works with the progress bar (Merge folders and Sort files).
 - When **Undo last action** moves files back to their old folders, those files go into the saved result again, with their groups.
 - A stopped scan does not replace the saved result.
-- File hashes are cached in `.cache/hash-cache.json` by file path, size and modified time. When you scan again, only new or changed files are read; unchanged files reuse their hash. The Time log shows how many hashes came from the cache, for example `12 files, 2 duplicate groups, 8 hashes reused from cache`.
+- File hashes are cached in `.cache/hash-cache.json` by file path, size and modified time. File details (length, quality, lines and words, and so on) and the health check result are saved in the same file. When you scan again, only new or changed files are read; unchanged files reuse their hash and their details, so the app does not open them again. The Time log shows how many hashes came from the cache, for example `12 files, 2 duplicate groups, 8 hashes reused from cache`.
 - Entries not used for 180 days are dropped from the cache. You can delete the `.cache` folder at any time; the app makes it again and scans a bit slower the next time.
-- Faster search: files up to 768 KB (3 x 256 KB) are read once. For them the first check (start, middle and end of the file) covers every byte, so the app does not read them a second time for a full check. Larger files still get a full check when the three parts match. Up to 8 files are hashed at the same time (never more than the CPU count), and full checks read in 2 MB pieces.
+- Faster search: files up to 768 KB (3 x 256 KB) are read once. For them the first check (start, middle and end of the file) covers every byte, so the app does not read them a second time for a full check. Larger files still get a full check when the three parts match. Up to 8 files are hashed at the same time (never more than the CPU count), and full checks read in 4 MB pieces.
 
 ## Keep rule per file type
 
@@ -394,7 +394,7 @@ Click **History...** next to **Undo last action** to see every change the app ma
 - `logs/error.log` — an unexpected app error, if one happens. The app stays open and writes the details here.
 - `TARGET/merge_log.csv` — every merge action (in the target folder).
 - `.cache/last-scan.json` — the result of the last finished scan.
-- `.cache/hash-cache.json` — file hashes by path, size and modified time.
+- `.cache/hash-cache.json` — file hashes and file details by path, size and modified time.
 - `.cache/settings.json` — saved app settings: background scheduled scans, files read at once, and your page settings (folders, profiles, rules, keep choices, column widths).
 - `.cache\updates\DuplicateFileFinderSetup.exe` — the last update downloaded with **Download and install update** (when it matched the SHA-256 in the update file).
 - `.cache/recycle-bin.json` — the list of files the app sent to the Windows Recycle Bin.

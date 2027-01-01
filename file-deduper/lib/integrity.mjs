@@ -28,13 +28,23 @@ const findBytes = (buf, arr) => {
 };
 const textTail = (buf) => buf.toString("latin1");
 
+// Extensions this check can judge. Other files (text, programs, data) are not
+// opened here: there is nothing to test, so the read would be wasted.
+const CHECKED_EXTS = new Set([
+  ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff",
+  ".mp4", ".mov", ".m4v", ".m4a", ".3gp", ".mkv", ".webm", ".avi",
+  ".mp3", ".wav", ".flac", ".ogg", ".oga", ".opus",
+  ".pdf", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".epub", ".doc", ".xls", ".ppt",
+  ".zip", ".gz", ".tgz", ".rar", ".7z",
+]);
+
 /**
  * Return a short reason when the file looks damaged, or null when it looks OK.
  * info is the result of analyzeFile (width, height, durationSec and so on).
  */
 export function checkFileHealth(filePath, ext, size, info = {}) {
   const e = String(ext || "").toLowerCase();
-  const cat = String((info && info.category) || "");
+  if (!CHECKED_EXTS.has(e)) return null;
   let fd = -1;
   try {
     fd = fs.openSync(openPath(filePath), "r");

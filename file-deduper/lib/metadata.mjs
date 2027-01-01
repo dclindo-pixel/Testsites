@@ -575,10 +575,27 @@ function parsePdf(buf) {
   return { format: "PDF", pages };
 }
 
+// True for every character that the regex \s matches (ECMAScript whitespace).
+function isSpaceCode(c) {
+  if (c < 128) return c === 32 || (c >= 9 && c <= 13);
+  return c === 0xa0 || c === 0x1680 || (c >= 0x2000 && c <= 0x200a) || c === 0x2028 || c === 0x2029 || c === 0x202f || c === 0x205f || c === 0x3000 || c === 0xfeff;
+}
+
+// Count lines and words in one pass. Same result as split(/\r\n|\r|\n/) and
+// match(/[^\s]+/g), but it does not make a large list of every word.
 function textStats(buf) {
   const text = buf.toString("utf8");
-  const lines = text.length === 0 ? 0 : text.split(/\r\n|\r|\n/).length;
-  const words = (text.match(/[^\s]+/g) || []).length;
+  if (text.length === 0) return { lines: 0, words: 0 };
+  let lines = 1;
+  let words = 0;
+  let inWord = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 10) lines++;
+    else if (c === 13 && text.charCodeAt(i + 1) !== 10) lines++;
+    if (isSpaceCode(c)) inWord = false;
+    else if (!inWord) { words++; inWord = true; }
+  }
   return { lines, words };
 }
 

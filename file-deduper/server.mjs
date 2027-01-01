@@ -41,7 +41,7 @@ const RECYCLE_RECORDS_MAX = 500;
 const SETTINGS_FILE = path.join(CACHE_DIR, "settings.json");
 const BACKGROUND = process.argv.includes("--background");
 const SUMMARY_DIR = path.join(path.dirname(LOG_FILE), "summaries");
-const APP_VERSION = "1.6.4";
+const APP_VERSION = "1.6.5";
 // Where the app reads the newest version number. Change it with DEDUPER_UPDATE_URL.
 const UPDATE_URL = process.env.DEDUPER_UPDATE_URL || "https://raw.githubusercontent.com/dclindo-pixel/Testsites/main/file-deduper/version.json";
 const BASE_PORT = Number(process.env.DEDUPER_PORT || 8765);
@@ -406,8 +406,7 @@ function restoreLastScan(paths) {
 
 // ------------------------------------------------------------------ scan
 
-function buildMeta(f) {
-  const info = analyzeFile(f.path, f.ext, f.size);
+function buildMeta(f, info = analyzeFile(f.path, f.ext, f.size)) {
   const res = resolutionInfo(info.width, info.height);
   const meta = {
     id: f.path,
@@ -621,14 +620,39 @@ async function handleScan(req, res, body) {
     const emptyFiles = walked.emptyFiles || [];
     send({ type: "progress", phase: "metadata", done: 0, total: files.length, text: `Reading details of ${files.length} files...` });
 
+    // Hashes and file details are cached by path, size and modified time.
+    // A rescan reads only new or changed files; unchanged files reuse their
+    // saved hash and details, so no file is opened again.
+    hashCache = loadHashCache(HASH_CACHE_FILE);
+    const cacheEntryFor = (f) => {
+      let e = hashCache[f.path];
+      if (!hashCacheMatches(e, f.size, f.mtimeMs)) {
+        e = { size: f.size, mtime: f.mtimeMs, quick: "", full: "", at: Date.now() };
+        hashCache[f.path] = e;
+      }
+      e.at = Date.now();
+      return e;
+    };
+
     let lastProgress = Date.now();
     const metas = [];
     const corruptFiles = [];
     for (let i = 0; i < files.length; i++) {
       if (cancelled) return;
       if (removedDuringScan.has(files[i].path)) continue;
-      const meta = buildMeta(files[i]);
-      const problem = checkFileHealth(files[i].path, files[i].ext, files[i].size, meta.info || {});
+      const entry = cacheEntryFor(files[i]);
+      let meta;
+      let problem;
+      if (entry.info && typeof entry.corrupt === "string") {
+        // Unchanged since the last scan: use the saved details.
+        meta = buildMeta(files[i], entry.info);
+        problem = entry.corrupt || null;
+      } else {
+        meta = buildMeta(files[i]);
+        problem = checkFileHealth(files[i].path, files[i].ext, files[i].size, meta.info || {});
+        entry.info = meta.info || {};
+        entry.corrupt = problem || "";
+      }
       if (problem) {
         meta.corrupt = problem;
         const ce = corruptEntry(meta, problem);
@@ -656,19 +680,7 @@ async function handleScan(req, res, body) {
 
     send({ type: "progress", phase: "hashing", done: 0, total: candidates.length, text: `Comparing ${candidates.length} files that share a size...` });
 
-    // Hashes are cached by path, size and modified time. A rescan reads only new
-    // or changed files; unchanged files reuse their saved hash.
-    hashCache = loadHashCache(HASH_CACHE_FILE);
     let cacheHits = 0, cacheMisses = 0;
-    const cacheEntryFor = (f) => {
-      let e = hashCache[f.path];
-      if (!hashCacheMatches(e, f.size, f.mtimeMs)) {
-        e = { size: f.size, mtime: f.mtimeMs, quick: "", full: "", at: Date.now() };
-        hashCache[f.path] = e;
-      }
-      e.at = Date.now();
-      return e;
-    };
 
     // Hash several files at the same time (up to 8, and never more than the CPU count).
     // Each file is hashed in its own buffer, so the results do not depend on order.

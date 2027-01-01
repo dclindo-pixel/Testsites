@@ -4,7 +4,7 @@ Do these checks by hand on Windows 11 after a new build (about 15 minutes).
 Tick each line when it works.
 
 ## Start
-- [ ] Run `dist\DuplicateFileFinderSetup.exe` and install. Settings > Apps > Installed apps shows version **1.6.4**. Start the app from the Desktop shortcut.
+- [ ] Run `dist\DuplicateFileFinderSetup.exe` and install. Settings > Apps > Installed apps shows version **1.6.5**. Start the app from the Desktop shortcut.
 - [ ] The installer made the Desktop shortcut, the **Send to** shortcut, the **Find duplicates with Duplicate File Finder** folder menu entry and the **Duplicate File Finder Background** shortcut in the Startup folder.
 - [ ] The app window opens and shows the dark theme. Click **Light mode**: colors turn light; click **Dark mode**: colors turn dark again.
 - [ ] Close and start the app again. The theme you picked is still used.
