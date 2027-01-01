@@ -2349,10 +2349,15 @@ function renderNearDetail() {
 // Size choices for the All files tab. Each one is a simple limit on the file size.
 const SIZE_FILTERS = {
   gt1g: (size) => size > 1024 * 1024 * 1024, // over 1 GB
+  lt1g: (size) => size < 1024 * 1024 * 1024, // under 1 GB
   gt500m: (size) => size > 500 * 1024 * 1024, // over 500 MB
+  lt500m: (size) => size < 500 * 1024 * 1024, // under 500 MB
   gt100m: (size) => size > 100 * 1024 * 1024, // over 100 MB
+  lt100m: (size) => size < 100 * 1024 * 1024, // under 100 MB
   gt50m: (size) => size > 50 * 1024 * 1024, // over 50 MB
+  lt50m: (size) => size < 50 * 1024 * 1024, // under 50 MB
   gt10m: (size) => size > 10 * 1024 * 1024, // over 10 MB
+  lt10m: (size) => size < 10 * 1024 * 1024, // under 10 MB
   gt1m: (size) => size > 1024 * 1024, // over 1 MB
   lt1m: (size) => size < 1024 * 1024, // under 1 MB
 };

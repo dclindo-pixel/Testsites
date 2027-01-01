@@ -42,7 +42,7 @@ const RECYCLE_RECORDS_MAX = 500;
 const SETTINGS_FILE = path.join(CACHE_DIR, "settings.json");
 const BACKGROUND = process.argv.includes("--background");
 const SUMMARY_DIR = path.join(path.dirname(LOG_FILE), "summaries");
-const APP_VERSION = "1.6.10";
+const APP_VERSION = "1.6.11";
 // Where the app reads the newest version number. Change it with DEDUPER_UPDATE_URL.
 const UPDATE_URL = process.env.DEDUPER_UPDATE_URL || "https://raw.githubusercontent.com/dclindo-pixel/Testsites/main/file-deduper/version.json";
 const BASE_PORT = Number(process.env.DEDUPER_PORT || 8765);
@@ -586,10 +586,15 @@ async function handleCorruptScan(req, res, body) {
 // size are skipped and do not appear in the results.
 const SCAN_SIZE_FILTERS = {
   gt1g: (n) => n > 1024 * 1024 * 1024,
+  lt1g: (n) => n < 1024 * 1024 * 1024,
   gt500m: (n) => n > 500 * 1024 * 1024,
+  lt500m: (n) => n < 500 * 1024 * 1024,
   gt100m: (n) => n > 100 * 1024 * 1024,
+  lt100m: (n) => n < 100 * 1024 * 1024,
   gt50m: (n) => n > 50 * 1024 * 1024,
+  lt50m: (n) => n < 50 * 1024 * 1024,
   gt10m: (n) => n > 10 * 1024 * 1024,
+  lt10m: (n) => n < 10 * 1024 * 1024,
   gt1m: (n) => n > 1024 * 1024,
   lt1m: (n) => n < 1024 * 1024,
 };
