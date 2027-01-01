@@ -84,7 +84,7 @@
 
     <div class="row wrap" id="scanOptRow">
       <label class="muted" for="scanWorkers">Files read at once:</label>
-      <select id="scanWorkers" class="input select" title="How many files the scan compares at the same time. Fewer files use less disk and CPU." aria-label="Files read at once">
+      <select id="scanWorkers" class="input select" title="How many files the scan reads and compares at the same time. Fewer files use less disk and CPU." aria-label="Files read at once">
         <option value="0">Automatic (up to 8)</option>
         <option value="1">1 (least disk use)</option>
         <option value="2">2</option>
@@ -149,8 +149,15 @@
           <div class="list-tools">
             <input id="groupSearch" class="input" type="search" placeholder="Search duplicate file names..." aria-label="Search duplicate file names">
             <input id="groupFolderFilter" class="input" type="search" placeholder="Filter by folder..." title="Show only groups that have a copy in a folder with this text" aria-label="Filter duplicate groups by folder">
-            <select id="groupSizeFilter" class="input select" title="Show only groups at least this big" aria-label="Show only groups at least this size">
-              <option value="0">Any size</option><option value="1048576">1 MB or more</option><option value="10485760">10 MB or more</option><option value="104857600">100 MB or more</option><option value="1073741824">1 GB or more</option>
+            <select id="groupSizeFilter" class="input select" title="Show only groups of files of this size" aria-label="Show only groups of files of this size">
+              <option value="">Any size</option>
+              <option value="gt1g">Over 1 GB</option>
+              <option value="gt500m">Over 500 MB</option>
+              <option value="gt100m">Over 100 MB</option>
+              <option value="gt50m">Over 50 MB</option>
+              <option value="gt10m">Over 10 MB</option>
+              <option value="gt1m">Over 1 MB</option>
+              <option value="lt1m">Under 1 MB</option>
             </select>
             <select id="keepRule" class="input select" title="Which copy to keep in every group" aria-label="Keep rule">
               <option value="newest-largest">Rule: keep newest, then largest</option>
@@ -237,11 +244,13 @@
         </select>
         <select id="fileSizeFilter" class="input select" title="Show only files of one size">
           <option value="">All sizes</option>
-          <option value="xl">Extra large (over 1 GB)</option>
-          <option value="l">Large (over 500 MB)</option>
-          <option value="m">Medium (over 200 MB)</option>
-          <option value="s">Small (over 1 MB)</option>
-          <option value="xs">Extra small (under 1 MB)</option>
+          <option value="gt1g">Over 1 GB</option>
+          <option value="gt500m">Over 500 MB</option>
+          <option value="gt100m">Over 100 MB</option>
+          <option value="gt50m">Over 50 MB</option>
+          <option value="gt10m">Over 10 MB</option>
+          <option value="gt1m">Over 1 MB</option>
+          <option value="lt1m">Under 1 MB</option>
         </select>
         <span class="spacer"></span>
         <button id="btnFileCols" class="btn outline">Columns...</button>
@@ -766,7 +775,7 @@
       <li><b>Sort a table.</b> In the <b>All files</b> tab and in a duplicate group table, click a column header to sort the rows by that column: for example <b>File extension</b>, <b>Size</b>, <b>Date created</b> or <b>Date modified</b>. Click the same header again to reverse the order. The arrow in the header shows the column and the order. Sorting changes only the view, not the files. Right-click a column header to add or hide columns.</li>
       <li><b>Sort the group lists.</b> In the <b>Duplicates</b> tab, in <b>Near-identical</b>, and in the results window, pick <b>Sort groups: file extension</b>, <b>Sort groups: date modified</b> or <b>Sort groups: size</b>. Click the small arrow button next to it to switch between ascending and descending. File extension starts A to Z, date starts with the newest group and size starts with the largest group. <b>Scan order</b> puts the list back in the order the scan found the groups. Sorting changes only the list order, not the files.</li>
       <li><b>Scan for a quality.</b> In the <b>All files</b> tab, use the quality list (480p, 720p, 1080p, 1440p, 4K, 8K) to show only files of that quality. You can also type a quality like <code>1080p</code> in the search box.</li>
-      <li><b>Filter by file size.</b> In the <b>All files</b> tab, use the size list to show only files of one size: Extra large (over 1 GB), Large (over 500 MB), Medium (over 200 MB), Small (over 1 MB) or Extra small (under 1 MB). The filters work together with the search box, the type list and the quality list.</li>
+      <li><b>Filter by file size.</b> In the <b>All files</b> tab, use the size list to show only files of one size: over 1 GB, over 500 MB, over 100 MB, over 50 MB, over 10 MB, over 1 MB or under 1 MB. The size list in the Duplicates tab works the same way for whole groups. The filters work together with the search box, the type list and the quality list.</li>
     </ol>
     <p class="hint">Tip: use <b>All files</b> to filter and compare any files, also files that are not duplicates.</p>
   </div>

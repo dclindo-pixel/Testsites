@@ -9,6 +9,7 @@ import os from "node:os";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
+import { Worker } from "node:worker_threads";
 import { analyzeFile, categoryOf, typeLabel, qualityText, formatDuration, formatSize, resolutionInfo, TYPE_LABELS } from "./lib/metadata.mjs";
 import { walkFiles, walkFilesAsync, hashFile, QUICK_WHOLE_MAX_BYTES, quarantineFiles, deleteFiles, recycleFiles, recycleBinAvailable, checkRecycleBin, repairShortcuts, restoreRecycledFiles, mergeFolders, findEmptyDirs, removeEmptyDirs, planUndo, applyUndo, planUndoAt, applyUndoAt, listActionHistory, writeUndoList, readUndoListFile, applyUndoList, listQuarantine, restoreQuarantine, deleteQuarantine, autoCleanQuarantine, findOnlineOnlyFiles, fsPath, fsErrText } from "./lib/actions.mjs";
 import { writeReport } from "./lib/report.mjs";
@@ -41,7 +42,7 @@ const RECYCLE_RECORDS_MAX = 500;
 const SETTINGS_FILE = path.join(CACHE_DIR, "settings.json");
 const BACKGROUND = process.argv.includes("--background");
 const SUMMARY_DIR = path.join(path.dirname(LOG_FILE), "summaries");
-const APP_VERSION = "1.6.5";
+const APP_VERSION = "1.6.7";
 // Where the app reads the newest version number. Change it with DEDUPER_UPDATE_URL.
 const UPDATE_URL = process.env.DEDUPER_UPDATE_URL || "https://raw.githubusercontent.com/dclindo-pixel/Testsites/main/file-deduper/version.json";
 const BASE_PORT = Number(process.env.DEDUPER_PORT || 8765);
@@ -580,6 +581,83 @@ async function handleCorruptScan(req, res, body) {
   });
 }
 
+// Read the details and health of one file in the main thread.
+// Used when a worker thread cannot be started.
+function readDetailsInMain(f) {
+  let info = {};
+  let problem = null;
+  try { info = analyzeFile(f.path, f.ext, f.size) || {}; } catch { info = {}; }
+  try { problem = checkFileHealth(f.path, f.ext, f.size, info) || null; } catch { problem = null; }
+  return { info, problem };
+}
+
+// Read details of many files at the same time in a pool of worker threads,
+// like the compare step. pending holds { i, f } items (index and file).
+// Returns an array where result[i] is { info, problem }.
+// If a worker cannot start or stops, remaining files are read in the main
+// thread, so the scan still works.
+async function readDetailsInPool(pending, workers, hooks) {
+  const results = new Array(hooks.total);
+  if (!pending.length) return results;
+  let next = 0;
+  let done = 0;
+  const finishOne = (item, r) => {
+    results[item.i] = r;
+    done++;
+    hooks.onDone(item, done);
+  };
+  const readInMain = (item) => finishOne(item, readDetailsInMain(item.f));
+  const makeWorker = () => {
+    try {
+      if (typeof EMBEDDED_DETAIL_WORKER !== "undefined" && EMBEDDED_DETAIL_WORKER) {
+        return new Worker(EMBEDDED_DETAIL_WORKER, { eval: true });
+      }
+      return new Worker(new URL("./lib/detail-worker.mjs", import.meta.url));
+    } catch {
+      return null;
+    }
+  };
+  const runWorker = async () => {
+    const w = makeWorker();
+    if (!w) return;
+    await new Promise((resolve) => {
+      let ended = false;
+      let current = null;
+      const end = () => {
+        if (ended) return;
+        ended = true;
+        try { w.removeAllListeners(); w.terminate(); } catch { /* ignore */ }
+        // A file that was in this worker is read here instead.
+        if (current && !hooks.cancelled()) readInMain(current);
+        current = null;
+        resolve();
+      };
+      const give = () => {
+        if (ended) return;
+        if (hooks.cancelled() || next >= pending.length) { end(); return; }
+        current = pending[next++];
+        w.postMessage({ type: "task", id: current.i, path: current.f.path, ext: current.f.ext, size: current.f.size });
+      };
+      w.on("message", (msg) => {
+        if (ended) return;
+        const item = current;
+        current = null;
+        if (item && msg && msg.id === item.i && !hooks.cancelled()) finishOne(item, { info: msg.info || {}, problem: msg.problem || null });
+        give();
+      });
+      w.on("error", end);
+      w.on("exit", end);
+      give();
+    });
+  };
+  await Promise.all(Array.from({ length: Math.min(workers, pending.length) }, runWorker));
+  // Files left over when workers could not start or stopped early.
+  if (!hooks.cancelled()) {
+    while (next < pending.length) readInMain(pending[next++]);
+  }
+  return results;
+}
+
 async function handleScan(req, res, body) {
   res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no" });
   const send = (obj) => { try { if (!res.writableEnded) res.write(JSON.stringify(obj) + "\n"); } catch { cancelled = true; } };
@@ -634,22 +712,53 @@ async function handleScan(req, res, body) {
       return e;
     };
 
+    // Read several files at the same time (up to 8, and never more than the CPU count).
+    // Settings > Reads at once: 0 = automatic (up to 8), 1 to 8 = that many files.
+    // The detail step and the compare step both use this number.
+    const autoWorkers = Math.max(1, Math.min(8, os.availableParallelism ? os.availableParallelism() : os.cpus().length || 1));
+    const wantWorkers = Number(loadSettings().scanWorkers) || 0;
+    const HASH_WORKERS = wantWorkers > 0 ? Math.max(1, Math.min(8, wantWorkers)) : autoWorkers;
+
     let lastProgress = Date.now();
     const metas = [];
     const corruptFiles = [];
+    const pending = [];
+    let details = new Array(files.length);
     for (let i = 0; i < files.length; i++) {
       if (cancelled) return;
       if (removedDuringScan.has(files[i].path)) continue;
       const entry = cacheEntryFor(files[i]);
-      let meta;
-      let problem;
       if (entry.info && typeof entry.corrupt === "string") {
         // Unchanged since the last scan: use the saved details.
-        meta = buildMeta(files[i], entry.info);
-        problem = entry.corrupt || null;
+        details[i] = { info: entry.info, problem: entry.corrupt || null, cached: true };
       } else {
-        meta = buildMeta(files[i]);
-        problem = checkFileHealth(files[i].path, files[i].ext, files[i].size, meta.info || {});
+        pending.push({ i, f: files[i] });
+      }
+    }
+    // Read the details of new or changed files in the worker pool.
+    details = await readDetailsInPool(pending, HASH_WORKERS, {
+      total: files.length,
+      cancelled: () => cancelled,
+      onDone: (item, done) => {
+        const now = Date.now();
+        if (done === pending.length || now - lastProgress > 120) {
+          lastProgress = now;
+          send({ type: "progress", phase: "metadata", done, total: files.length, current: item.f.name, text: `Reading details ${done} of ${files.length}: ${item.f.name}` });
+        }
+      },
+    });
+    if (cancelled) return;
+
+    for (let i = 0; i < files.length; i++) {
+      if (cancelled) return;
+      const f = files[i];
+      if (removedDuringScan.has(f.path)) continue;
+      const d = details[i];
+      if (!d) continue;
+      const meta = buildMeta(f, d.info);
+      const problem = d.problem || null;
+      if (!d.cached) {
+        const entry = cacheEntryFor(f);
         entry.info = meta.info || {};
         entry.corrupt = problem || "";
       }
@@ -662,7 +771,7 @@ async function handleScan(req, res, body) {
       metas.push(meta);
       send({ type: "file", file: meta });
       if (i % 5 === 0 || Date.now() - lastProgress > 120) {
-        send({ type: "progress", phase: "metadata", done: i + 1, total: files.length, current: files[i].name, text: `Reading details ${i + 1} of ${files.length}: ${files[i].name}` });
+        send({ type: "progress", phase: "metadata", done: i + 1, total: files.length, current: f.name, text: `Reading details ${i + 1} of ${files.length}: ${f.name}` });
         lastProgress = Date.now();
       }
       // Let other requests in between files, so the window stays quick.
@@ -682,12 +791,7 @@ async function handleScan(req, res, body) {
 
     let cacheHits = 0, cacheMisses = 0;
 
-    // Hash several files at the same time (up to 8, and never more than the CPU count).
     // Each file is hashed in its own buffer, so the results do not depend on order.
-    // Settings > Reads at once: 0 = automatic (up to 8), 1 to 8 = that many files.
-    const autoWorkers = Math.max(1, Math.min(8, os.availableParallelism ? os.availableParallelism() : os.cpus().length || 1));
-    const wantWorkers = Number(loadSettings().scanWorkers) || 0;
-    const HASH_WORKERS = wantWorkers > 0 ? Math.max(1, Math.min(8, wantWorkers)) : autoWorkers;
     const hashInPool = async (list, quick, onResult) => {
       let next = 0;
       const worker = async () => {

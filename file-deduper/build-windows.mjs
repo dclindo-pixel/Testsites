@@ -219,7 +219,19 @@ async function main() {
   console.log("Page files:", Object.keys(assets).join(", "));
 
   // 2. One CommonJS file with the server, the libraries and the page files.
+  // The detail worker is built the same way, then kept as text and started
+  // from text inside the .exe, because the .exe has no loose files.
   fs.mkdirSync(BUILD_DIR, { recursive: true });
+  const workerBuild = await esbuild.build({
+    entryPoints: [path.join(APP_DIR, "lib", "detail-worker.mjs")],
+    bundle: true,
+    platform: "node",
+    format: "cjs",
+    target: "node24",
+    write: false,
+    logLevel: "warning",
+  });
+  const detailWorkerSource = workerBuild.outputFiles[0].text;
   const bundleFile = path.join(BUILD_DIR, "app.cjs");
   await esbuild.build({
     entryPoints: [path.join(APP_DIR, "server.mjs")],
@@ -228,7 +240,7 @@ async function main() {
     format: "cjs",
     target: "node24",
     outfile: bundleFile,
-    define: { EMBEDDED_ASSETS: JSON.stringify(assets) },
+    define: { EMBEDDED_ASSETS: JSON.stringify(assets), EMBEDDED_DETAIL_WORKER: JSON.stringify(detailWorkerSource) },
     logLevel: "warning",
   });
   console.log("Bundle:", bundleFile, (fs.statSync(bundleFile).size / 1024).toFixed(0) + " KB");
