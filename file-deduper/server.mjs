@@ -16,6 +16,7 @@ import { writeReport } from "./lib/report.mjs";
 import { notifyScheduledRun } from "./lib/notify.mjs";
 import { checkFileHealth, corruptEntry } from "./lib/integrity.mjs";
 import { loadHashCache, saveHashCache, hashCacheMatches } from "./lib/store.mjs";
+import { loadPhotoCache, savePhotoCache, photoCacheMatches, validPhotoHash, groupSimilarPhotoHashes, SIMILAR_MAX_DISTANCE } from "./lib/similar.mjs";
 
 // In the Windows .exe build, the page files are built into the program
 // (EMBEDDED_ASSETS is set by build-windows.mjs). In normal Node runs this is
@@ -27,6 +28,9 @@ const LOG_FILE = path.join(APP_DIR, "logs", "action-log.csv");
 // Data kept between runs: the hash cache and the result of the last scan.
 const CACHE_DIR = path.join(APP_DIR, ".cache");
 const HASH_CACHE_FILE = path.join(CACHE_DIR, "hash-cache.json");
+// Fingerprints of images for the Similar photos check, by file path.
+const PHOTO_CACHE_FILE = path.join(CACHE_DIR, "photo-cache.json");
+const SIMILAR_MAX_FILES = 20000;
 const LAST_SCAN_FILE = path.join(CACHE_DIR, "last-scan.json");
 const LAST_SCAN_VERSION = 1;
 // Summaries of scheduled scans: the last runs in a JSON file, and each run as
@@ -42,7 +46,7 @@ const RECYCLE_RECORDS_MAX = 500;
 const SETTINGS_FILE = path.join(CACHE_DIR, "settings.json");
 const BACKGROUND = process.argv.includes("--background");
 const SUMMARY_DIR = path.join(path.dirname(LOG_FILE), "summaries");
-const APP_VERSION = "1.6.11";
+const APP_VERSION = "1.6.13";
 // Where the app reads the newest version number. Change it with DEDUPER_UPDATE_URL.
 const UPDATE_URL = process.env.DEDUPER_UPDATE_URL || "https://raw.githubusercontent.com/dclindo-pixel/Testsites/main/file-deduper/version.json";
 const BASE_PORT = Number(process.env.DEDUPER_PORT || 8765);
@@ -692,6 +696,58 @@ async function readDetailsInPool(pending, workers, hooks) {
     while (next < pending.length) readInMain(pending[next++]);
   }
   return results;
+}
+
+// Similar photos: the page sends the image list. The server looks up saved
+// fingerprints for files that did not change and returns the ones it needs
+// (need). The page makes those fingerprints in the browser and sends them back
+// with the same file list (hashes; failed lists images that could not be read).
+// The server saves the new fingerprints and returns the groups.
+async function handleSimilarCheck(req, res, body) {
+  const filesIn = Array.isArray(body && body.files) ? body.files : [];
+  if (!filesIn.length) return sendJson(res, 400, { error: "No image files to check." });
+  if (filesIn.length > SIMILAR_MAX_FILES) return sendJson(res, 400, { error: `Too many images in one check (over ${SIMILAR_MAX_FILES}).` });
+  const givenHashes = body && body.hashes && typeof body.hashes === "object" ? body.hashes : {};
+  const failed = new Set(Array.isArray(body && body.failed) ? body.failed.map(String) : []);
+  const cache = loadPhotoCache(PHOTO_CACHE_FILE);
+  const now = Date.now();
+  const need = [];
+  const entries = [];
+  const seenPaths = new Set();
+  let cached = 0, computed = 0, skipped = 0, saved = false;
+  for (const raw of filesIn) {
+    const p = raw && typeof raw.path === "string" ? raw.path : "";
+    if (!p || seenPaths.has(p)) { skipped++; continue; }
+    seenPaths.add(p);
+    let st;
+    try { st = fs.statSync(fsPath(p)); } catch { skipped++; continue; }
+    if (!st.isFile()) { skipped++; continue; }
+    const size = st.size;
+    const mtime = Math.round(st.mtimeMs);
+    const groupId = String((raw && raw.groupId) || "");
+    const entry = cache[p];
+    if (photoCacheMatches(entry, size, mtime)) {
+      // Unchanged since the last check: use the saved fingerprint, no browser work.
+      entry.at = now;
+      saved = true;
+      cached++;
+      entries.push({ path: p, hash: String(entry.hash).toLowerCase(), size, groupId });
+    } else if (validPhotoHash(givenHashes[p])) {
+      const hash = String(givenHashes[p]).toLowerCase();
+      cache[p] = { size, mtime, hash, at: now };
+      saved = true;
+      computed++;
+      entries.push({ path: p, hash, size, groupId });
+    } else if (failed.has(p)) {
+      skipped++;
+    } else {
+      need.push(p);
+    }
+  }
+  if (saved) { try { await savePhotoCache(PHOTO_CACHE_FILE, cache); } catch { /* best effort */ } }
+  if (need.length) return sendJson(res, 200, { ok: true, cached, computed, skipped, need, groups: null });
+  const groups = groupSimilarPhotoHashes(entries, SIMILAR_MAX_DISTANCE);
+  return sendJson(res, 200, { ok: true, cached, computed, skipped, need: [], groups });
 }
 
 async function handleScan(req, res, body) {
@@ -2046,6 +2102,10 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/api/corrupt-scan") {
       const body = await readBody(req);
       return await handleCorruptScan(req, res, body);
+    }
+    if (req.method === "POST" && url.pathname === "/api/similar-check") {
+      const body = await readBody(req);
+      return await handleSimilarCheck(req, res, body);
     }
     if (req.method === "POST" && url.pathname === "/api/scan") {
       const body = await readBody(req);

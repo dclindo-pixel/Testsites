@@ -160,6 +160,7 @@
         <button id="btnDupFolders" class="btn outline" type="button" title="Find folders that hold the same files (for example two backups of one folder)">Duplicate folders...</button>
         <button id="btnEmptyFiles" class="btn outline" type="button" title="List 0 byte files. The scan skips them.">Empty files...</button>
         <button id="btnCompareFolders" class="btn outline" type="button" title="Run a scan first. Then compare two folders." disabled>Compare two folders...</button>
+        <button id="btnFolderBreakdown" class="btn outline" type="button" title="Run a scan first. Then see the folders with the most extra copies." disabled>Folder breakdown...</button>
         <span id="removeAllExtrasInfo" class="muted"></span>
       </div>
       <div class="groups-layout">
@@ -795,7 +796,8 @@
       <li><b>Check for updates.</b> Click <b>Check for updates</b> at the top of the app. The app reads a small update file on the internet and compares its version number with your version. If a newer version is ready, the window shows the new version number, the notes, a <b>Download and install update</b> button and an <b>Open download page</b> button. <b>Download and install update</b> gets the update, checks its SHA-256 (a fingerprint of the file) and then starts the installer; the app closes while it installs. If your version is the newest, it says so. The check sends no files and changes nothing. If there is no internet connection, the window says that the check failed and shows the update address.</li>
       <li><b>Settings are kept next to the app.</b> Your folders, profiles, keep rules, exclusions, schedules and other settings are saved in the <code>.cache</code> folder next to the app as well as in the browser. They stay after a port change, after you clear the browser data and in the separate results window. <b>Save settings file...</b> and <b>Load settings file...</b> in step 1 also let you keep a copy of the settings in a file.</li>
       <li><b>Compare two folders.</b> After a scan, click <b>Compare two folders...</b> at the top of the Duplicate groups tab. Pick two folders from step 1 and click <b>Compare</b>. The window shows files that are the same in both folders, files with different content, files missing in B and files only in B. Files are matched by their path inside each folder. Nothing changes on disk.</li>
-      <li><b>Similar photos.</b> In the Near-identical tab, click <b>Similar photos...</b> to find photos that look the same but have different bytes, size or name (for example a resized or recompressed picture). The app makes a small fingerprint of each image and groups photos with a close fingerprint. These are suggestions only: similar photos can be different pictures, so check them by eye with the thumbnails first. The largest photo in each group is marked Keep. Tick the others and click <b>Remove ticked...</b>; the usual confirmation window asks first.</li>
+      <li><b>Folder breakdown.</b> After a scan, click <b>Folder breakdown...</b> at the top of the Duplicate groups tab to see the folders with the most extra copies. The table lists each folder with the number of duplicate groups that have an extra copy in it, the number of extra copies, and the space you can free there. The folders are sorted by the space you can free, largest first. An extra copy is any copy except the copy to keep, per your keep rules. The list comes from the last scan and changes nothing on disk.</li>
+      <li><b>Similar photos.</b> In the Near-identical tab, click <b>Similar photos...</b> to find photos that look the same but have different bytes, size or name (for example a resized or recompressed picture). The app makes a small fingerprint of each image in your browser for new or changed images, saves the fingerprints next to the app, and the local server groups photos with a close fingerprint. A repeat check skips unchanged photos, so it is quick, and up to 20,000 images are checked. These are suggestions only: similar photos can be different pictures, so check them by eye with the thumbnails first. The largest photo in each group is marked Keep. Tick the others and click <b>Remove ticked...</b>; the usual confirmation window asks first.</li>
       <li><b>Large folder warning and online-only files.</b> Before a scan, the app warns when a folder in step 1 is a whole drive, a network folder or a Windows system folder, because a scan can take a long time and touch many files. Files that OneDrive keeps online only (not downloaded to this computer yet) are skipped and listed in the summary, so the scan does not download them. Turn on <b>Always keep on this device</b> in OneDrive to scan them.</li>
       <li><b>Scheduled scan notification.</b> When a scheduled scan finishes with no window open (background mode), Windows shows a notification with the counts. When the app window is open, a note appears at the bottom with the counts: click it to open the summary. Click the schedule name in step 1 or <b>Summary</b> in the Schedules window at any time to read a summary.</li>
       <li><b>Keyboard.</b> Press <b>/</b> to jump to the search box of the open tab. In the group lists, press Enter or Space to open the group that has the focus, and press the Up and Down arrow keys to move to another group. In the All files table, the duplicate group tables and the other tick tables, press the Up and Down arrow keys to move between rows, press Space to tick or untick the focused row, and press Tab to move on to the next field. Press Esc to close a menu or window. The <b>Copies in 2+ folders only</b> box in the Duplicate groups tab hides groups whose copies are all in one folder.</li>
@@ -1023,6 +1025,18 @@
   </div>
   <div class="dlg-foot">
     <button class="btn ghost" data-close="compareFoldersDlg" type="button">Close</button>
+  </div>
+</dialog>
+
+<!-- Folder breakdown -->
+<dialog id="folderBreakdownDlg" class="dlg wide" aria-labelledby="folderBreakdownTitle">
+  <div class="dlg-head">
+    <h2 id="folderBreakdownTitle">Folder breakdown</h2>
+    <button class="x" data-close="folderBreakdownDlg" aria-label="Close">&times;</button>
+  </div>
+  <div id="folderBreakdownBody" class="dlg-body"></div>
+  <div class="dlg-foot">
+    <button class="btn ghost" data-close="folderBreakdownDlg" type="button">Close</button>
   </div>
 </dialog>
 

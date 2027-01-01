@@ -4,7 +4,7 @@ Do these checks by hand on Windows 11 after a new build (about 15 minutes).
 Tick each line when it works.
 
 ## Start
-- [ ] Run `dist\DuplicateFileFinderSetup.exe` and install. Settings > Apps > Installed apps shows version **1.6.11**. Start the app from the Desktop shortcut.
+- [ ] Run `dist\DuplicateFileFinderSetup.exe` and install. Settings > Apps > Installed apps shows version **1.6.13**. Start the app from the Desktop shortcut.
 - [ ] The installer made the Desktop shortcut, the **Send to** shortcut, the **Find duplicates with Duplicate File Finder** folder menu entry and the **Duplicate File Finder Background** shortcut in the Startup folder.
 - [ ] The app window opens and shows the dark theme. Click **Light mode**: colors turn light; click **Dark mode**: colors turn dark again.
 - [ ] Close and start the app again. The theme you picked is still used.
@@ -37,12 +37,14 @@ Tick each line when it works.
 - [ ] In the confirm window pick **Move to another folder**, choose a folder, click **Move files**. The files are in that folder and keep their modified date.
 - [ ] Duplicates tab, **Duplicate folders...**: copy one folder, scan the parent, click **Duplicate folders...**. The two folders show. Keep one, click **Remove the other folders...**, confirm. The other folder's files are removed.
 - [ ] Duplicates tab, **Empty files...**: tick the 0 byte file, click **Remove ticked...**, confirm. The file is removed.
+- [ ] Duplicates tab, **Folder breakdown...**: after a scan with copies in two folders, the table lists the folders, their duplicate groups, extra copies and space you can free, largest space first. Close the window; nothing changes.
 - [ ] Open Compare on two text files. Each shows the first text lines. Compare two other files (for example two zip files): each shows a hex look.
 
 ## Compare two folders, filters, similar photos
 - [ ] Scan two folders A and B where A has one file that B does not have, and one file with different content. Duplicates tab, **Compare two folders...**, pick A and B, click **Compare**. The summary and list show **Missing in B** and **Different content**. Tick **Show files that are the same**: matching files show as **Same**.
 - [ ] In the Duplicates tab tick **Copies in 2+ folders only**: groups with every copy in one folder are hidden. Untick it: they come back.
 - [ ] In the Near-identical tab click **Similar photos...** on a folder with a photo and a smaller resized copy of it. The pair shows with thumbnails. Tick one and click **Remove ticked...**: the confirm window shows.
+- [ ] Click **Similar photos...** again at once: the check is quick, the info line says that saved fingerprints were used, and `.cache\photo-cache.json` exists next to the app.
 
 ## Quarantine auto-clean
 - [ ] In **Quarantine...**, set **Delete files older than** to 1 day and click **Clean now...**. The confirm question shows. Click OK: old quarantined files are deleted and the list updates.

@@ -1944,6 +1944,11 @@ function renderSummary() {
     notes.push(`<b>${plural(onlineOnly, "online-only file", "online-only files")} ${onlineOnly === 1 ? "was" : "were"} skipped:</b> Windows has not downloaded them to this computer yet. Turn on <b>Always keep on this device</b> in OneDrive to scan them.`);
   }
   const cfBtn = $("#btnCompareFolders");
+  const fbBtn = $("#btnFolderBreakdown");
+  if (fbBtn) {
+    fbBtn.disabled = !state.groups.length;
+    fbBtn.title = state.groups.length ? "See the folders with the most extra copies" : "Run a scan first. Then see the folders with the most extra copies.";
+  }
   if (cfBtn) {
     cfBtn.disabled = !state.files.length;
     cfBtn.title = state.files.length ? "Compare the scanned files of two folders, for example two backups" : "Run a scan first. Then compare two folders.";
@@ -2716,6 +2721,65 @@ function compareFolderSets(filesA, filesB, groupIdOf, rootA = "", rootB = "") {
 
 let lastFolderCompare = null;
 
+// ------------------------------------------------------------------ folder breakdown
+
+// Folders with the most extra copies, from the last scan. In every duplicate
+// group, all copies except the copy to keep count as extra copies.
+// groups: duplicate groups, fileMap: path -> file, keepers: group id -> file id of the copy to keep.
+// Returns rows sorted by the space you can free, largest first:
+// [{ folder, groups, copies, bytes }] and the totals.
+function folderBreakdown(groups, fileMap, keepers) {
+  const byFolder = new Map();
+  let groupCount = 0;
+  for (const g of groups || []) {
+    const files = (g.paths || []).map((p) => fileMap.get(p)).filter(Boolean);
+    if (files.length < 2) continue;
+    const keeperId = (keepers && keepers.get(g.id)) || files[0].id;
+    let extras = 0;
+    for (const f of files) {
+      if (f.id === keeperId) continue;
+      const folder = folderPathOf(f) || f.folder || "";
+      const key = folder.toLowerCase();
+      let row = byFolder.get(key);
+      if (!row) { row = { folder, groups: 0, copies: 0, bytes: 0, _ids: new Set() }; byFolder.set(key, row); }
+      row.copies++;
+      row.bytes += Number(f.size) || 0;
+      row._ids.add(g.id);
+      extras++;
+    }
+    if (extras) groupCount++;
+  }
+  const rows = [...byFolder.values()].map((r) => ({ folder: r.folder, groups: r._ids.size, copies: r.copies, bytes: r.bytes }));
+  rows.sort((a, b) => (b.bytes - a.bytes) || (b.copies - a.copies) || a.folder.localeCompare(b.folder));
+  const totals = { folders: rows.length, groups: groupCount, copies: rows.reduce((n, r) => n + r.copies, 0), bytes: rows.reduce((n, r) => n + r.bytes, 0) };
+  return { rows, totals };
+}
+
+function openFolderBreakdown() {
+  if (!state.groups.length) { showToast("No duplicate groups found. Scan your folders first.", "warn"); return; }
+  const { rows, totals } = folderBreakdown(state.groups, state.fileMap, state.keepers);
+  const cap = 100;
+  const shown = rows.slice(0, cap);
+  let html = `<p class="hint" style="margin-top:0">Extra copies are all copies except the copy to keep, per your keep rules. The folders are sorted by the space you can free, largest first. This list comes from the last scan and changes nothing on disk.</p>`;
+  if (!rows.length) {
+    html += `<p class="hint">No extra copies to show.</p>`;
+  } else {
+    html += `<div class="rep-stats">
+        <div class="rep-stat"><div class="v">${fmtCount(totals.folders)}</div><div class="l">Folders</div></div>
+        <div class="rep-stat"><div class="v">${fmtCount(totals.groups)}</div><div class="l">Duplicate groups</div></div>
+        <div class="rep-stat"><div class="v">${fmtCount(totals.copies)}</div><div class="l">Extra copies</div></div>
+        <div class="rep-stat"><div class="v">${esc(fmtSize(totals.bytes))}</div><div class="l">Space you can free</div></div>
+      </div>
+      <div class="table-scroll" style="max-height:400px"><table class="data">
+        <thead><tr><th>Folder</th><th>Duplicate groups</th><th>Extra copies</th><th>Space you can free</th></tr></thead>
+        <tbody>${shown.map((r) => `<tr><td class="path" title="${esc(r.folder)}">${esc(r.folder)}</td><td class="num">${fmtCount(r.groups)}</td><td class="num">${fmtCount(r.copies)}</td><td class="num">${esc(fmtSize(r.bytes))}</td></tr>`).join("")}</tbody>
+      </table></div>`;
+    if (rows.length > cap) html += `<p class="hint">Showing the first ${fmtCount(cap)} of ${fmtCount(rows.length)} folders, sorted by space you can free.</p>`;
+  }
+  $("#folderBreakdownBody").innerHTML = html;
+  $("#folderBreakdownDlg").showModal();
+}
+
 function folderPathOf(f) {
   const p = String((f && f.path) || "");
   const i = Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\"));
@@ -2800,64 +2864,9 @@ function openCompareFolders() {
 let similarChecked = new Set();
 let similarRun = 0;
 
-// Hamming distance between two 64-bit photo fingerprints (16 hex characters).
-function photoHashDistance(a, b) {
-  if (typeof a !== "string" || typeof b !== "string") return 64;
-  if (!/^[0-9a-f]{16}$/i.test(a) || !/^[0-9a-f]{16}$/i.test(b)) return 64;
-  let d = 0;
-  for (let i = 0; i < 16; i++) {
-    let x = parseInt(a[i], 16) ^ parseInt(b[i], 16);
-    while (x) { d += x & 1; x >>= 1; }
-  }
-  return d;
-}
-
-// Group photos with a close fingerprint. entries: [{ path, hash, size, groupId }].
-// Photos that are exact copies (same groupId) are not paired.
-function groupSimilarPhotoHashes(entries, maxDistance = 10) {
-  const list = (Array.isArray(entries) ? entries : []).filter((e) => e && typeof e.path === "string" && /^[0-9a-f]{16}$/i.test(String(e.hash || "")));
-  const n = list.length;
-  const parent = Array.from({ length: n }, (_, i) => i);
-  const find = (x) => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
-  const pairs = [];
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 1; j < n; j++) {
-      const ga = String(list[i].groupId || ""), gb = String(list[j].groupId || "");
-      if (ga && ga === gb) continue;
-      const d = photoHashDistance(list[i].hash, list[j].hash);
-      if (d <= maxDistance) pairs.push({ i, j, d });
-    }
-  }
-  pairs.sort((a, b) => a.d - b.d || list[a.i].path.localeCompare(list[b.i].path) || list[a.j].path.localeCompare(list[b.j].path));
-  for (const p of pairs) {
-    const ri = find(p.i), rj = find(p.j);
-    if (ri !== rj) parent[rj] = ri;
-  }
-  const byRoot = new Map();
-  for (let i = 0; i < n; i++) {
-    const r = find(i);
-    if (!byRoot.has(r)) byRoot.set(r, []);
-    byRoot.get(r).push(list[i]);
-  }
-  const groups = [];
-  for (const members of byRoot.values()) {
-    if (members.length < 2) continue;
-    let minD = 64, maxD = 0;
-    for (let i = 0; i < members.length; i++) {
-      for (let j = i + 1; j < members.length; j++) {
-        const d = photoHashDistance(members[i].hash, members[j].hash);
-        if (d < minD) minD = d;
-        if (d > maxD) maxD = d;
-      }
-    }
-    const sorted = [...members].sort((a, b) => (Number(b.size) || 0) - (Number(a.size) || 0) || a.path.localeCompare(b.path));
-    const hashes = {};
-    for (const m of sorted) hashes[m.path] = m.hash;
-    groups.push({ paths: sorted.map((m) => m.path), hashes, minDistance: minD, maxDistance: maxD, bytes: sorted.reduce((s, m) => s + (Number(m.size) || 0), 0) });
-  }
-  groups.sort((a, b) => a.minDistance - b.minDistance || b.bytes - a.bytes || b.paths.length - a.paths.length);
-  return groups.slice(0, 200);
-}
+// The fingerprint compare and the grouping are done by the server
+// (/api/similar-check, lib/similar.mjs), which also saves the fingerprints.
+// The page makes a fingerprint in the browser for each new or changed image.
 
 // 64-bit difference hash of an image, as 16 hex characters.
 function photoHashFromImage(img) {
@@ -2952,6 +2961,20 @@ function renderSimilarPhotos(groups, extra) {
   updateSimilarButtons();
 }
 
+const SIMILAR_CAP = 20000;
+
+async function postSimilarCheck(payload) {
+  const res = await fetch("/api/similar-check", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  let data = null;
+  try { data = await res.json(); } catch { data = null; }
+  if (!res.ok || !data || data.ok === false) throw new Error((data && data.error) || "The similar-photo check failed.");
+  return data;
+}
+
 async function openSimilarPhotos() {
   if (!state.files.length) { showToast("Run a scan first. Similar photos are found from the scan.", "warn"); return; }
   const images = state.files.filter((f) => f.category === "image" && (Number(f.size) || 0) > 0);
@@ -2963,37 +2986,57 @@ async function openSimilarPhotos() {
   similarChecked = new Set();
   updateSimilarButtons();
   const body = $("#similarPhotosBody");
-  const CAP = 2000;
-  const capped = images.length > CAP ? `Only the first ${fmtCount(CAP)} of ${fmtCount(images.length)} images are checked.` : "";
-  const list = images.slice(0, CAP);
-  body.innerHTML = `<p class="hint" style="margin-top:0">Checking image 0 of ${fmtCount(list.length)}...</p>`;
-  $("#similarPhotosDlg").showModal();
+  const capped = images.length > SIMILAR_CAP ? `Only the first ${fmtCount(SIMILAR_CAP)} of ${fmtCount(images.length)} images are checked.` : "";
+  const list = images.slice(0, SIMILAR_CAP);
   const gmap = folderCompareMap();
-  const entries = [];
-  let done = 0, skipped = 0;
-  const worker = async () => {
-    while (run === similarRun) {
-      const i = done++;
-      if (i >= list.length) return;
-      const f = list[i];
-      try {
-        const hash = await loadPhotoHash(f.path);
-        if (run !== similarRun) return;
-        entries.push({ path: f.path, hash, size: Number(f.size) || 0, groupId: gmap.get(f.path) || "" });
-      } catch { skipped++; }
-      if (run !== similarRun) return;
-      if (i % 4 === 0 || i === list.length - 1) {
+  const files = list.map((f) => ({ path: f.path, groupId: gmap.get(f.path) || "" }));
+  body.innerHTML = `<p class="hint" style="margin-top:0">Checking ${fmtCount(files.length)} images...</p>`;
+  $("#similarPhotosDlg").showModal();
+  let result;
+  try {
+    // The server uses saved fingerprints for photos that did not change, and
+    // says which files need a new fingerprint.
+    result = await postSimilarCheck({ files });
+    if (run !== similarRun) return;
+    const need = Array.isArray(result.need) ? result.need : [];
+    if (need.length) {
+      const setStatus = (n) => {
         const p = $("#similarPhotosBody");
-        if (p && run === similarRun) p.innerHTML = `<p class="hint" style="margin-top:0">Checking image ${fmtCount(Math.min(done, list.length))} of ${fmtCount(list.length)}...</p>`;
-      }
+        if (p && run === similarRun) p.innerHTML = `<p class="hint" style="margin-top:0">Checking image ${fmtCount(n)} of ${fmtCount(need.length)}...${result.cached ? ` (${fmtCount(result.cached)} used saved fingerprints)` : ""}</p>`;
+      };
+      setStatus(0);
+      const hashes = {}, failed = [];
+      let done = 0;
+      const worker = async () => {
+        while (run === similarRun) {
+          const i = done++;
+          if (i >= need.length) return;
+          const p = need[i];
+          try { hashes[p] = await loadPhotoHash(p); } catch { failed.push(p); }
+          if (run !== similarRun) return;
+          if (i % 4 === 0 || i === need.length - 1) setStatus(Math.min(done, need.length));
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(4, need.length) }, worker));
+      if (run !== similarRun) return;
+      result = await postSimilarCheck({ files, hashes, failed });
+      if (run !== similarRun) return;
     }
-  };
-  await Promise.all(Array.from({ length: Math.min(4, list.length) }, worker));
-  if (run !== similarRun) return;
-  const groups = groupSimilarPhotoHashes(entries, 10);
+  } catch (err) {
+    if (run !== similarRun) return;
+    const b = $("#similarPhotosBody");
+    if (b) b.innerHTML = `<p class="hint" style="margin-top:0">${esc((err && err.message) || "The similar-photo check failed.")}</p>`;
+    if (info) info.textContent = "The similar-photo check failed.";
+    return;
+  }
+  const groups = Array.isArray(result.groups) ? result.groups : [];
   const total = groups.reduce((s, g) => s + g.paths.length - 1, 0);
-  if (info) info.textContent = groups.length ? `${plural(groups.length, "group", "groups")} of similar photos found (${plural(total, "extra photo", "extra photos")}).` : "Checked " + plural(list.length, "image", "images") + ": no similar photos found.";
-  renderSimilarPhotos(groups, { skipped, capped });
+  const cachedN = Number(result.cached) || 0;
+  const saved = cachedN ? ` Saved fingerprints used for ${fmtCount(cachedN)} images.` : "";
+  if (info) info.textContent = groups.length
+    ? `${plural(groups.length, "group", "groups")} of similar photos found (${plural(total, "extra photo", "extra photos")}).${saved}`
+    : `Checked ${plural(list.length, "image", "images")}: no similar photos found.${saved}`;
+  renderSimilarPhotos(groups, { skipped: Number(result.skipped) || 0, capped });
 }
 
 // ------------------------------------------------------------------ scan warning
@@ -6274,6 +6317,7 @@ function bindEvents() {
   $("#groupSizeFilter").addEventListener("change", renderGroupList);
   if ($("#chkCrossFolder")) $("#chkCrossFolder").addEventListener("change", renderGroupList);
   $("#btnCompareFolders").addEventListener("click", openCompareFolders);
+  $("#btnFolderBreakdown").addEventListener("click", openFolderBreakdown);
   $("#btnCmpFoldersRun").addEventListener("click", renderCompareFolders);
   $("#chkCmpShowSame").addEventListener("change", renderCompareFolders);
   $("#cmpFolderA").addEventListener("change", () => {
